@@ -166,6 +166,7 @@ export function ArenaWheelScreen({
   // Прогресс раунда: ставка → вращение → итог.
   const initialFinishedRef = useRef(isFinished);
   const [phase, setPhase] = useState<Phase>(isFinished ? 'result' : 'betting');
+  const gradientId = `wheelShade-${arena.id}`;
   const [rotation, setRotation] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const spinStartedRef = useRef(false);
@@ -411,7 +412,7 @@ export function ArenaWheelScreen({
           >
             <svg viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`} aria-hidden="true">
               <defs>
-                <radialGradient id="wheelShade" cx="50%" cy="50%" r="50%">
+                <radialGradient id={gradientId} cx="50%" cy="50%" r="50%">
         <stop offset="52%" stopColor="#ffffff" stopOpacity="0" />
                   <stop offset="100%" stopColor="#203142" stopOpacity="0.08" />
                 </radialGradient>
@@ -436,7 +437,7 @@ export function ArenaWheelScreen({
                   />
                 ),
               )}
-              <circle cx={CENTER} cy={CENTER} r={RADIUS} fill="url(#wheelShade)" />
+              <circle cx={CENTER} cy={CENTER} r={RADIUS} fill={`url(#${gradientId})`} />
               <circle
                 cx={CENTER}
                 cy={CENTER}
