@@ -115,6 +115,29 @@ def build_init_data(user: dict, auth_date: int | None = None) -> str:
     return urlencode(fields)
 
 
+def test_admin_credit_requires_verified_admin_and_is_idempotent(client: TestClient) -> None:
+    from uuid import uuid4
+
+    _, guest = make_guest(client, "Admin", "administrator")
+    payload = {"telegram_id": 8207440476, "amount": "2.50", "request_id": str(uuid4())}
+    assert client.post('/api/admin/credit', json=payload, headers=guest).status_code == 403
+    assert client.get('/api/me', headers=guest).json()['is_admin'] is False
+    login = client.post('/api/auth/telegram', json={'init_data': build_init_data({'id': 8207440476, 'first_name': 'Admin'})}, headers=guest)
+    assert login.status_code == 200
+    admin = {'Authorization': 'Bearer ' + login.json()['token']}
+    assert client.get('/api/me', headers=admin).json()['is_admin'] is True
+    first = client.post('/api/admin/credit', json=payload, headers=admin)
+    assert first.status_code == 200, first.text
+    assert first.json() == {'balance': '2.50', 'duplicate': False}
+    again = client.post('/api/admin/credit', json=payload, headers=admin)
+    assert again.json() == {'balance': '2.50', 'duplicate': True}
+    assert client.post('/api/admin/credit', json={**payload, 'amount': '3'}, headers=admin).status_code == 409
+    me = client.get('/api/me', headers=admin).json()
+    assert me['balance'] == '2.50'
+    assert [t['kind'] for t in me['transactions']].count('admin_credit') == 1
+    assert client.post('/api/admin/credit', json={**payload, 'request_id': str(uuid4()), 'telegram_id': 999}, headers=admin).status_code == 404
+
+
 def test_postgres_url_normalization_and_engine() -> None:
     raw = (
         "postgresql://postgres.ref:p%40ss@aws-0-eu-central-1.pooler.supabase.com:5432/"

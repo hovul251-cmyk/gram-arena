@@ -47,6 +47,7 @@ export type Transaction = {
 };
 
 export type MeResponse = {
+  is_admin: boolean;
   user: UserProfile;
   balance: string;
   payments_enabled: boolean;

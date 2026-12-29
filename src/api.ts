@@ -130,6 +130,12 @@ export const api = {
 
   getMe: (token: string) => request<MeResponse>('/api/me', { token }),
 
+  adminCredit: (token: string, telegramId: string, amount: string, requestId: string) =>
+    request<{ balance: string; duplicate: boolean }>('/api/admin/credit', {
+      method: 'POST', token,
+      body: { telegram_id: telegramId, amount, request_id: requestId },
+    }),
+
   getArenas: (token: string) => request<ArenasResponse>('/api/arenas', { token }),
 
   getArena: (token: string, arenaId: number) =>

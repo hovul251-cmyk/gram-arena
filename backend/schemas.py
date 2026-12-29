@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -25,6 +26,12 @@ class CreateArenaRequest(BaseModel):
 
 class JoinArenaRequest(BaseModel):
     stake: Decimal
+
+
+class AdminCreditRequest(BaseModel):
+    telegram_id: int = Field(gt=0)
+    amount: Decimal
+    request_id: UUID
 
 
 class DepositRequest(BaseModel):

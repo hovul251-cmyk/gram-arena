@@ -4,6 +4,7 @@ from fastapi import Depends, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .auth import (
@@ -24,8 +25,11 @@ from .game import (
     join_arena,
     list_arenas,
 )
-from .models import Arena, LedgerEntry, User
+from .models import AdminCredit, Arena, LedgerEntry, User
+from .locks import WRITE_LOCK
+from .money import format_micro, parse_usdt_micro
 from .schemas import (
+    AdminCreditRequest,
     CreateArenaRequest,
     DepositRequest,
     GuestAuthRequest,
@@ -181,11 +185,45 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         return {
             "user": serialize_user(user),
+            "is_admin": user.telegram_id == 8207440476,
             "balance": balance_text(user),
             "payments_enabled": crypto.enabled,
             "asset": settings_.crypto_asset,
             "transactions": [serialize_transaction(entry) for entry in entries],
         }
+
+    @app.post("/api/admin/credit")
+    def admin_credit(
+        payload: AdminCreditRequest,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> dict:
+        if user.telegram_id != 8207440476:
+            raise AppError("Доступ запрещён.", "forbidden", 403)
+        amount = parse_usdt_micro(payload.amount, min_micro=10_000, max_micro=10_000_000_000)
+        key = str(payload.request_id)
+        admin_id = user.id
+        with WRITE_LOCK:
+            target = db.scalar(select(User).where(User.telegram_id == payload.telegram_id).with_for_update())
+            if target is None:
+                raise AppError("Пользователь не найден. Он должен войти через Telegram.", "user_not_found", 404)
+            previous = db.get(AdminCredit, key)
+            if previous is not None:
+                if previous.admin_id != admin_id or previous.target_id != target.id or previous.amount_micro != amount:
+                    raise AppError("Идентификатор операции уже использован.", "credit_conflict", 409)
+                return {"balance": format_micro(previous.balance_after_micro), "duplicate": True}
+            target.balance_micro += amount
+            db.add(AdminCredit(request_id=key, admin_id=admin_id, target_id=target.id,
+                               amount_micro=amount, balance_after_micro=target.balance_micro))
+            db.add(LedgerEntry(user_id=target.id, kind="admin_credit", amount_micro=amount,
+                               balance_after_micro=target.balance_micro,
+                               title="Начисление администратором", reference=f"admin:{admin_id}:{key}"))
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                raise AppError("Операция уже обработана. Обновите баланс.", "credit_conflict", 409)
+            return {"balance": format_micro(target.balance_micro), "duplicate": False}
 
     @app.get("/api/arenas")
     def arenas(

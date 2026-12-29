@@ -28,6 +28,7 @@ import type {
   MeResponse,
 } from './types';
 import { ArenaWheelScreen } from './components/ArenaWheelScreen';
+import { AdminPanel } from './components/AdminPanel';
 import { ArenasTab } from './components/ArenasTab';
 import { CasesTab } from './components/CasesTab';
 import { ProfileTab } from './components/ProfileTab';
@@ -727,6 +728,8 @@ export default function App() {
         {tab === 'cases' && <CasesTab />}
 
         {tab === 'profile' && (
+          <>
+          {me.is_admin && <AdminPanel token={token} onRefresh={() => void refreshMe(true)} />}
           <ProfileTab
             me={me}
             config={config}
@@ -737,6 +740,7 @@ export default function App() {
             onOpenWallet={openWallet}
             onRefresh={() => void refreshMe(false)}
           />
+          </>
         )}
       </main>
 

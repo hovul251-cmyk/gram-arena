@@ -114,6 +114,16 @@ class CryptoInvoice(Base):
     credited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class AdminCredit(Base):
+    __tablename__ = "admin_credits"
+
+    request_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    admin_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    target_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    amount_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    balance_after_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
 class AppSetting(Base):
     __tablename__ = "app_settings"
 
