@@ -28,6 +28,12 @@ class JoinArenaRequest(BaseModel):
     stake: Decimal
 
 
+class WithdrawalRequest(BaseModel):
+    amount: Decimal
+    contact: str = Field(min_length=5, max_length=33, pattern=r'^@[A-Za-z0-9_]{5,32}$')
+    request_id: UUID
+
+
 class AdminCreditRequest(BaseModel):
     telegram_id: int = Field(gt=0)
     amount: Decimal

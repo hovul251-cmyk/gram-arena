@@ -130,6 +130,14 @@ export const api = {
 
   getMe: (token: string) => request<MeResponse>('/api/me', { token }),
 
+  requestWithdrawal: (token: string, amount: string, contact: string, requestId: string) =>
+    request<{ id: string; status: string; balance: string }>('/api/withdrawals', {
+      method: 'POST', token, body: { amount, contact, request_id: requestId },
+    }),
+  adminWithdrawals: (token: string) => request<{ withdrawals: Array<{ id: string; amount: string; contact: string; status: string; telegram_id: number | null; created_at: string }> }>('/api/admin/withdrawals', { token }),
+  resolveWithdrawal: (token: string, id: string, action: 'paid' | 'cancel') =>
+    request<{ id: string; status: string }>(`/api/admin/withdrawals/${encodeURIComponent(id)}/${action}`, { method: 'POST', token }),
+
   adminCredit: (token: string, telegramId: string, amount: string, requestId: string) =>
     request<{ balance: string; duplicate: boolean }>('/api/admin/credit', {
       method: 'POST', token,

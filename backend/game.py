@@ -427,16 +427,15 @@ def join_arena(
                 .order_by(ArenaParticipant.id.asc())
             ).all()
         )
-        if any(participant.user_id == db_user.id for participant in participants):
-            raise AppError("Вы уже участвуете в этой арене.", "already_joined", 409)
-        if len(participants) >= arena.max_players:
+        existing = next((p for p in participants if p.user_id == db_user.id), None)
+        if existing is None and len(participants) >= arena.max_players:
             raise AppError("Арена уже заполнена.", "arena_full", 409)
 
         max_stake_micro = max_join_stake_micro(arena.min_stake_micro, settings)
         stake_micro = parse_usdt_micro(
             stake,
-            min_micro=arena.min_stake_micro,
-            max_micro=max_stake_micro,
+            min_micro=arena.min_stake_micro if existing is None else 10_000,
+            max_micro=max_stake_micro - (existing.stake_micro if existing else 0),
             field="Ставка",
         )
 
@@ -454,20 +453,22 @@ def join_arena(
         if arena.starts_at is None:
             arena.starts_at = round_deadline(now, settings.arena_round_seconds)
 
-        participant = ArenaParticipant(
-            arena_id=arena.id,
-            user_id=db_user.id,
-            stake_micro=stake_micro,
-            joined_at=now,
-        )
-        db.add(participant)
+        if existing is not None:
+            existing.stake_micro += stake_micro
+        else:
+            db.add(ArenaParticipant(
+                arena_id=arena.id,
+                user_id=db_user.id,
+                stake_micro=stake_micro,
+                joined_at=now,
+            ))
         db.add(
             LedgerEntry(
                 user_id=db_user.id,
-                kind="arena_entry",
+                kind="arena_add" if existing is not None else "arena_entry",
                 amount_micro=-stake_micro,
                 balance_after_micro=db_user.balance_micro,
-                title=f"Вход в арену «{arena.title}»",
+                title=(f"Дополнительная ставка: «{arena.title}»" if existing is not None else f"Вход в арену «{arena.title}»"),
                 reference=f"arena:{arena.id}:entry",
                 created_at=now,
             )

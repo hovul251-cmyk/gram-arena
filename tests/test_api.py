@@ -168,7 +168,8 @@ def test_single_arena_and_auth(client: TestClient) -> None:
 
     config = client.get("/api/config").json()
     assert config["asset"] == "USDT"
-    assert config["withdrawals_enabled"] is False
+    assert config["withdrawals_enabled"] is True
+    assert config["min_withdrawal"] == "5.00"
     assert config["min_deposit"] == "1.00"
     assert config["max_players"] == 30
     assert config["arena_round_seconds"] == 30
@@ -367,9 +368,8 @@ def test_round_every_30_seconds_and_weighted_draw(
     assert joined_data["arena"]["prize_pool"] == "2.00"
     assert parse_iso(joined_data["arena"]["starts_at"]) == clock.now + timedelta(seconds=30)
 
-    duplicate = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "1"}, headers=h1)
-    assert duplicate.status_code == 409
-    assert duplicate.json()["error"]["code"] == "already_joined"
+    too_much_extra = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "9"}, headers=h1)
+    assert too_much_extra.status_code == 400
 
     # Через 10 секунд раунд всё ещё идёт, дедлайн тот же.
     clock.advance(10)
@@ -542,6 +542,22 @@ def test_lone_player_gets_refund_and_same_arena_continues(
     assert parse_iso(again.json()["arena"]["starts_at"]) == datetime(
         2026, 1, 10, 12, 1, 0, tzinfo=timezone.utc
     )
+
+
+def test_add_stake_updates_chance_and_refunds_total(client: TestClient, app, monkeypatch) -> None:
+    clock = FakeClock()
+    monkeypatch.setattr(game, 'utcnow', clock)
+    _, h = make_guest(client, 'Игрок')
+    topup(client, h, '10')
+    arena_id = align_round_clock(app, clock)
+    assert client.post(f'/api/arenas/{arena_id}/join', json={'stake':'2'}, headers=h).status_code == 200
+    added = client.post(f'/api/arenas/{arena_id}/join', json={'stake':'0.50'}, headers=h)
+    assert added.status_code == 200
+    assert added.json()['arena']['players_count'] == 1
+    assert added.json()['arena']['prize_pool'] == '2.50'
+    assert added.json()['balance'] == '7.50'
+    clock.advance(30)
+    assert client.get(f'/api/arenas/{arena_id}', headers=h).json()['balance'] == '10.00'
 
 
 def test_arena_holds_up_to_30_players(client: TestClient, app, monkeypatch) -> None:

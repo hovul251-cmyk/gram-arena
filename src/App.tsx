@@ -638,6 +638,23 @@ export default function App() {
     })();
   }, [arenas, wheelArenaId, refreshArenas, refreshMe]);
 
+type PendingWithdrawal = { amount: string; contact: string; requestId: string };
+
+  const handleWithdrawal = useCallback(async (amount: string, contact: string) => {
+    if (!token) throw new ApiError('Сессия ещё не готова.', 401, 'unauthorized');
+    const key = 'arena:pending-withdrawal';
+    const pending = (() : PendingWithdrawal | null => {
+      try { return JSON.parse(localStorage.getItem(key) ?? 'null') as PendingWithdrawal | null; } catch { return null; }
+    })();
+    const operation = pending && pending.amount === amount && pending.contact === contact
+      ? pending : { amount, contact, requestId: crypto.randomUUID() };
+    localStorage.setItem(key, JSON.stringify(operation));
+    const response = await api.requestWithdrawal(token, amount, contact, operation.requestId);
+    localStorage.removeItem(key);
+    setMe((prev) => prev ? { ...prev, balance: response.balance } : prev);
+    void refreshMe(true);
+  }, [token, refreshMe]);
+
   const openWallet = useCallback(() => setWalletOpen(true), []);
 
   const closeWallet = useCallback(() => {
@@ -785,6 +802,7 @@ export default function App() {
           onClose={closeWallet}
           onDeposit={createDeposit}
           onCheck={checkInvoice}
+          onWithdrawal={handleWithdrawal}
         />
       )}
 

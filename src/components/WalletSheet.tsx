@@ -27,7 +27,8 @@ type WalletSheetProps = {
   onInvoiceChange: (invoice: Invoice | null) => void;
   onClose: () => void;
   onDeposit: (amount: string) => Promise<void>;
-  onCheck: (invoiceId: string) => Promise<void>;
+    onCheck: (invoiceId: string) => Promise<void>;
+  onWithdrawal: (amount: string, contact: string) => Promise<void>;
 };
 
 const DEPOSIT_PRESETS_CENTS = [5_00, 10_00, 25_00, 50_00, 100_00];
@@ -49,7 +50,13 @@ export function WalletSheet({
   onClose,
   onDeposit,
   onCheck,
+  onWithdrawal,
 }: WalletSheetProps) {
+  const [withdrawAmount, setWithdrawAmount] = useState('5');
+  const [telegramContact, setTelegramContact] = useState('');
+  const [withdrawMessage, setWithdrawMessage] = useState('');
+  const [withdrawSubmitted, setWithdrawSubmitted] = useState(false);
+  const [withdrawBusy, setWithdrawBusy] = useState(false);
   const tg = initTelegram();
   const [amountInput, setAmountInput] = useState('10');
   const [busy, setBusy] = useState(false);
@@ -114,6 +121,29 @@ export function WalletSheet({
         <b>{formatMoney(me.balance, currency, rates)}</b>
         <small>{balanceSub}</small>
       </div>
+
+      <section className="withdraw-section">
+        <h3>Вывод USDT · от 5 USDT</h3>
+        <p className="hint">Заявка отправится администратору для ручной выплаты. Укажите Telegram для связи; баланс резервируется при подаче заявки.</p>
+        <form onSubmit={async (event) => {
+          event.preventDefault();
+          if (withdrawBusy) return;
+          if (!/^@[A-Za-z0-9_]{5,32}$/.test(telegramContact)) { setWithdrawMessage('Укажите Telegram username в формате @username.'); return; }
+          if (toCents(withdrawAmount) < 500) { setWithdrawMessage('Минимальная сумма вывода — 5.00 USDT.'); return; }
+          setWithdrawBusy(true); setWithdrawMessage('');
+          try {
+            await onWithdrawal(withdrawAmount, telegramContact);
+            setWithdrawSubmitted(true);
+            setWithdrawMessage('Заявка отправлена. Администратор свяжется с вами в Telegram.');
+          } catch (error) { setWithdrawMessage(errorMessage(error)); }
+          finally { setWithdrawBusy(false); }
+        }}>
+          <label className="field"><span className="field-label">Сумма</span><div className="amount-input"><input value={withdrawAmount} onChange={(e) => setWithdrawAmount(e.target.value)} inputMode="decimal" /><span>USDT</span></div></label>
+          <label className="field"><span className="field-label">Ваш Telegram username</span><div className="amount-input"><input value={telegramContact} onChange={(e) => setTelegramContact(e.target.value)} placeholder="@username" autoComplete="off" /></div></label>
+          {withdrawMessage && <p className="hint" role="status">{withdrawMessage}</p>}
+          <button className="btn btn-secondary btn-block" type="submit" disabled={withdrawBusy || withdrawSubmitted}>{withdrawBusy ? 'Отправляем…' : withdrawSubmitted ? 'Заявка отправлена' : 'Подать заявку на вывод'}</button>
+        </form>
+      </section>
 
       {invoice && invoice.credited ? (
         <div className="deposit-result deposit-success">

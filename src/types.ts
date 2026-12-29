@@ -9,6 +9,7 @@ export type AppConfig = {
   asset: string;
   payments_enabled: boolean;
   withdrawals_enabled: boolean;
+  min_withdrawal: string;
   telegram_auth_enabled: boolean;
   min_deposit: string;
   max_deposit: string;
@@ -47,6 +48,7 @@ export type Transaction = {
 };
 
 export type MeResponse = {
+  min_withdrawal: string;
   is_admin: boolean;
   user: UserProfile;
   balance: string;

@@ -25,11 +25,12 @@ from .game import (
     join_arena,
     list_arenas,
 )
-from .models import AdminCredit, Arena, LedgerEntry, User
+from .models import AdminCredit, Arena, LedgerEntry, User, Withdrawal
 from .locks import WRITE_LOCK
 from .money import format_micro, parse_usdt_micro
 from .schemas import (
     AdminCreditRequest,
+    WithdrawalRequest,
     CreateArenaRequest,
     DepositRequest,
     GuestAuthRequest,
@@ -48,7 +49,8 @@ def public_config(settings: Settings) -> dict:
     return {
         "asset": settings.crypto_asset,
         "payments_enabled": settings.crypto_enabled,
-        "withdrawals_enabled": False,
+        "withdrawals_enabled": True,
+        "min_withdrawal": "5.00",
         "telegram_auth_enabled": bool(settings.bot_token),
         "min_deposit": f"{settings.min_deposit_usdt:.2f}",
         "max_deposit": f"{settings.max_deposit_usdt:.2f}",
@@ -224,6 +226,63 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 db.rollback()
                 raise AppError("Операция уже обработана. Обновите баланс.", "credit_conflict", 409)
             return {"balance": format_micro(target.balance_micro), "duplicate": False}
+
+    @app.post("/api/withdrawals")
+    def request_withdrawal(payload: WithdrawalRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+        uid = user.id
+        amount = parse_usdt_micro(payload.amount, min_micro=5_000_000, max_micro=10_000_000_000)
+        key = str(payload.request_id)
+        with WRITE_LOCK:
+            locked = db.scalar(select(User).where(User.id == uid).with_for_update().execution_options(populate_existing=True))
+            previous = db.get(Withdrawal, key)
+            if previous:
+                if previous.user_id != uid or previous.amount_micro != amount or previous.contact != payload.contact:
+                    raise AppError("Идентификатор заявки уже использован.", "withdrawal_conflict", 409)
+                return {"id": key, "status": previous.status, "balance": balance_text(locked)}
+            if locked is None or locked.balance_micro < amount:
+                raise AppError("Недостаточно средств.", "insufficient_funds", 400)
+            locked.balance_micro -= amount
+            db.add(Withdrawal(id=key, user_id=uid, amount_micro=amount, contact=payload.contact, status="pending"))
+            db.add(LedgerEntry(user_id=uid, kind="withdrawal_hold", amount_micro=-amount,
+                               balance_after_micro=locked.balance_micro, title="Заявка на вывод USDT", reference=f"withdrawal:{key}"))
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                raise AppError("Повторите запрос с тем же идентификатором.", "withdrawal_conflict", 409)
+            return {"id": key, "status": "pending", "balance": balance_text(locked)}
+
+    @app.get("/api/admin/withdrawals")
+    def admin_withdrawals(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+        if user.telegram_id != 8207440476:
+            raise AppError("Доступ запрещён.", "forbidden", 403)
+        rows = db.execute(select(Withdrawal, User).join(User, User.id == Withdrawal.user_id).order_by(Withdrawal.created_at.desc()).limit(100)).all()
+        return {"withdrawals": [{"id": w.id, "amount": format_micro(w.amount_micro), "contact": w.contact,
+                    "status": w.status, "telegram_id": u.telegram_id, "created_at": w.created_at.isoformat()} for w, u in rows]}
+
+    @app.post("/api/admin/withdrawals/{withdrawal_id}/{action}")
+    def admin_resolve_withdrawal(withdrawal_id: str, action: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
+        if user.telegram_id != 8207440476:
+            raise AppError("Доступ запрещён.", "forbidden", 403)
+        if action not in ("paid", "cancel"):
+            raise AppError("Неизвестное действие.", "invalid_action", 400)
+        with WRITE_LOCK:
+            w = db.scalar(select(Withdrawal).where(Withdrawal.id == withdrawal_id).with_for_update())
+            if w is None:
+                raise AppError("Заявка не найдена.", "not_found", 404)
+            desired = "paid" if action == "paid" else "cancelled"
+            if w.status != "pending":
+                if w.status == desired:
+                    return {"id": w.id, "status": w.status}
+                raise AppError("Заявка уже обработана.", "withdrawal_closed", 409)
+            if action == "cancel":
+                target = db.scalar(select(User).where(User.id == w.user_id).with_for_update().execution_options(populate_existing=True))
+                target.balance_micro += w.amount_micro
+                db.add(LedgerEntry(user_id=target.id, kind="withdrawal_refund", amount_micro=w.amount_micro,
+                                   balance_after_micro=target.balance_micro, title="Возврат отменённой заявки", reference=f"withdrawal:{w.id}:refund"))
+            w.status = desired
+            db.commit()
+            return {"id": w.id, "status": w.status}
 
     @app.get("/api/arenas")
     def arenas(

@@ -303,8 +303,9 @@ export function ArenaWheelScreen({
   }, [phase, onClose]);
 
   // Форма ставки.
-  const minCents = toCents(arena.min_stake);
-  const maxCents = toCents(arena.max_stake);
+  const existingCents = meParticipant ? toCents(meParticipant.stake) : 0;
+  const minCents = meParticipant ? 1 : toCents(arena.min_stake);
+  const maxCents = Math.max(0, toCents(arena.max_stake) - existingCents);
   const balanceCents = toCents(balance);
   const poolCents = toCents(arena.prize_pool);
   const [stakeInput, setStakeInput] = useState(() => centsToInput(minCents));
@@ -335,7 +336,7 @@ export function ArenaWheelScreen({
       : null;
   const previewChance =
     nextPoolCents !== null && nextPoolCents > 0 && stakeCents !== null
-      ? (stakeCents / nextPoolCents) * 100
+      ? ((stakeCents + existingCents) / nextPoolCents) * 100
       : null;
   const canBet =
     !busy && stakeCents !== null && validationError === null && phase === 'betting' && !isFinished;
@@ -564,35 +565,16 @@ export function ArenaWheelScreen({
               <span>Колесо крутится — победитель уже определён на сервере…</span>
             </div>
           ) : null
-        ) : meParticipant ? (
-          <div className="wheel-panel wheel-joined">
-            <div className="wheel-joined-row">
-              <span>Ваша ставка</span>
-              <b>{meParticipant.stake} USDT</b>
-            </div>
-            <div className="wheel-joined-row">
-              <span>Шанс победы</span>
-              <b>{meParticipant.chance.toFixed(1)}%</b>
-            </div>
-            <p className="wheel-joined-note">
-              {isFull
-                ? `Все ${arena.max_players} мест заняты — ждём начала раунда.`
-                : 'Ставки принимаются до конца отсчёта. Когда таймер дойдёт до нуля, колесо выберет победителя.'}
-            </p>
-          </div>
-        ) : isFull ? (
+        ) : (isFull && !meParticipant) ? (
           <div className="wheel-panel wheel-status-panel">
-            <span>
-              Арена заполнена: {arena.players_count} из {arena.max_players}. Следующий раунд
-              откроется сразу после розыгрыша.
-            </span>
+            <span>Арена заполнена: {arena.players_count} из {arena.max_players}.</span>
           </div>
         ) : (
           <form className="wheel-panel wheel-bet" onSubmit={submitBet} noValidate>
             <div className="wheel-bet-head">
-              <label htmlFor="wheel-stake">Ваша ставка</label>
+              <label htmlFor="wheel-stake">{meParticipant ? `Добавить к ставке (${formatMoney(meParticipant.stake, currency, rates)})` : 'Ваша ставка'}</label>
               <em>
-                от {arena.min_stake} до {arena.max_stake} USDT
+                {meParticipant ? `Ещё до ${formatMoney(centsToUsdt(maxCents), currency, rates)}` : `от ${formatMoney(arena.min_stake, currency, rates)} до ${formatMoney(arena.max_stake, currency, rates)}`}
               </em>
             </div>
             <div className="amount-input">
@@ -613,6 +595,7 @@ export function ArenaWheelScreen({
               <span>USDT</span>
             </div>
 
+            {currency !== 'USDT' && stakeCents !== null && <p className="hint">Введено {formatMoney(centsToUsdt(stakeCents), currency, rates)} · сумма вводится и списывается в USDT</p>}
             <div className="chips" role="group" aria-label="Быстрый выбор ставки">
               {presets.map((cents) => (
                 <button
@@ -625,7 +608,7 @@ export function ArenaWheelScreen({
                     setBetError(null);
                   }}
                 >
-                  {centsToInput(cents)}
+                  {currency === 'USDT' ? centsToInput(cents) : formatMoney(centsToUsdt(cents), currency, rates)}
                 </button>
               ))}
             </div>
@@ -637,7 +620,7 @@ export function ArenaWheelScreen({
                   Ваш шанс победы: <b>{previewChance.toFixed(1)}%</b>
                 </span>
                 <span>
-                  Банк после ставки: <b>{centsToUsdt(nextPoolCents ?? 0)} USDT</b>
+                  Банк после ставки: <b>{formatMoney(centsToUsdt(nextPoolCents ?? 0), currency, rates)}</b>
                 </span>
               </div>
             )}
@@ -660,7 +643,7 @@ export function ArenaWheelScreen({
             >
               {busy
                 ? 'Делаем ставку…'
-                : `Сделать ставку${stakeCents !== null && validationError === null ? ` · ${centsToUsdt(stakeCents)} USDT` : ''}`}
+                : `${meParticipant ? 'Добавить к ставке' : 'Сделать ставку'}${stakeCents !== null && validationError === null ? ` · ${formatMoney(centsToUsdt(stakeCents), currency, rates)}` : ''}`}
             </button>
             <p className="wheel-bet-hint">
               Раунды идут каждые {roundSeconds} сек. Когда отсчёт дойдёт до нуля, колесо выберет
