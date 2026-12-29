@@ -47,6 +47,19 @@ def build_engine(database_url: str) -> Engine:
 
         return engine
 
+    if database_url.startswith("postgresql+psycopg"):
+        # Подключение к PostgreSQL (в том числе Supabase).
+        # prepare_threshold=None отключает подготовленные выражения на стороне сессии:
+        # так работает и Session pooler (5432), и Transaction pooler (6543, PgBouncer).
+        return create_engine(
+            database_url,
+            pool_pre_ping=True,
+            pool_size=5,
+            max_overflow=5,
+            connect_args={"prepare_threshold": None, "application_name": "arena"},
+            future=True,
+        )
+
     return create_engine(database_url, pool_pre_ping=True, future=True)
 
 

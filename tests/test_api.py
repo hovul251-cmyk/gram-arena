@@ -11,8 +11,9 @@ from fastapi.testclient import TestClient
 
 import backend.game as game
 from backend.app import create_app
-from backend.config import Settings
+from backend.config import Settings, normalize_database_url
 from backend.crypto_pay import CryptoPayClient, CryptoPayError
+from backend.db import build_engine
 
 BOT_TOKEN = "12345:TEST_BOT_TOKEN"
 
@@ -111,6 +112,27 @@ def build_init_data(user: dict, auth_date: int | None = None) -> str:
     secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
     fields["hash"] = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
     return urlencode(fields)
+
+
+def test_postgres_url_normalization_and_engine() -> None:
+    raw = (
+        "postgresql://postgres.ref:p%40ss@aws-0-eu-central-1.pooler.supabase.com:5432/"
+        "postgres?sslmode=require"
+    )
+    url = normalize_database_url(raw)
+    assert url.startswith("postgresql+psycopg://")
+    assert url.endswith("/postgres?sslmode=require")
+    assert (
+        normalize_database_url("postgres://u:p@h:5432/d") == "postgresql+psycopg://u:p@h:5432/d"
+    )
+
+    engine = build_engine(url)
+    try:
+        assert engine.dialect.name == "postgresql"
+        assert engine.dialect.driver == "psycopg"
+        assert engine.pool.size() == 5
+    finally:
+        engine.dispose()
 
 
 def test_seed_three_arenas_and_auth(client: TestClient) -> None:
