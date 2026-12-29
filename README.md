@@ -29,11 +29,15 @@ Production-сборка: `npm run build`.
 
 ## Публикация
 
-Сборка автоматически публикуется на GitHub Pages через `.github/workflows/deploy.yml` при push в ветку `main`.
+Сборка публикуется на GitHub Pages из ветки `gh-pages` командой:
+
+```bash
+npm run deploy
+```
 
 Сайт: https://hovul251-cmyk.github.io/gram-arena/
 
-`vite.config.ts` задаёт `base: '/gram-arena/'` для production-сборки. Если репозиторий будет переименован, нужно обновить это значение.
+`vite.config.ts` задаёт `base: '/gram-arena/'` для production-сборки. Если репозиторий будет переименован, нужно обновить это значение, а затем повторить `npm run deploy`.
 
 ## Следующий этап
 
