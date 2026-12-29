@@ -82,12 +82,9 @@ class Settings:
     max_arena_min_stake_usdt: Decimal = Decimal("1000")
     stake_multiplier: int = 10
     max_stake_usdt: Decimal = Decimal("10000")
-    max_players: int = 4
-    # Обратный отсчёт колеса арены: после первой ставки и после каждой новой ставки
-    # (пока арена не заполнена) он запускается заново. Заполненная арена стартует
-    # через arena_fill_countdown_seconds.
-    arena_countdown_seconds: int = 20
-    arena_fill_countdown_seconds: int = 5
+    # Одна общая арена: до 30 участников, новый раунд каждые 30 секунд.
+    arena_slots: int = 30
+    arena_round_seconds: int = 30
     display_rub_rate: Decimal = Decimal("92")
     display_stars_rate: Decimal = Decimal("100")
     max_active_invoices: int = 20
@@ -126,9 +123,8 @@ class Settings:
             max_arena_min_stake_usdt=_env_decimal("MAX_ARENA_MIN_STAKE_USDT", "1000"),
             stake_multiplier=_env_int("STAKE_MULTIPLIER", 10),
             max_stake_usdt=_env_decimal("MAX_STAKE_USDT", "10000"),
-            max_players=_env_int("MAX_ARENA_PLAYERS", 4),
-            arena_countdown_seconds=_env_int("ARENA_COUNTDOWN_SECONDS", 20),
-            arena_fill_countdown_seconds=_env_int("ARENA_FILL_COUNTDOWN_SECONDS", 5),
+            arena_slots=max(2, min(30, _env_int("ARENA_SLOTS", 30))),
+            arena_round_seconds=max(5, _env_int("ARENA_ROUND_SECONDS", 30)),
             display_rub_rate=_env_decimal("DISPLAY_RUB_RATE", "92"),
             display_stars_rate=_env_decimal("DISPLAY_STARS_RATE", "100"),
             max_active_invoices=_env_int("MAX_ACTIVE_INVOICES", 20),

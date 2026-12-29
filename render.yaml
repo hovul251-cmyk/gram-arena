@@ -39,12 +39,10 @@ services:
         value: "10"
       - key: MAX_STAKE_USDT
         value: "10000"
-      - key: MAX_ARENA_PLAYERS
-        value: "4"
-      - key: ARENA_COUNTDOWN_SECONDS
-        value: "20"
-      - key: ARENA_FILL_COUNTDOWN_SECONDS
-        value: "5"
+      - key: ARENA_SLOTS
+        value: "30"
+      - key: ARENA_ROUND_SECONDS
+        value: "30"
       - key: DISPLAY_RUB_RATE
         value: "92"
       - key: DISPLAY_STARS_RATE

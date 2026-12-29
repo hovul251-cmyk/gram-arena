@@ -136,7 +136,7 @@ def test_postgres_url_normalization_and_engine() -> None:
         engine.dispose()
 
 
-def test_seed_three_arenas_and_auth(client: TestClient) -> None:
+def test_single_arena_and_auth(client: TestClient) -> None:
     health = client.get("/api/health")
     assert health.status_code == 200
     assert health.json()["ok"] is True
@@ -147,7 +147,8 @@ def test_seed_three_arenas_and_auth(client: TestClient) -> None:
     assert config["asset"] == "USDT"
     assert config["withdrawals_enabled"] is False
     assert config["min_deposit"] == "1.00"
-    assert config["max_players"] == 4
+    assert config["max_players"] == 30
+    assert config["arena_round_seconds"] == 30
 
     assert client.get("/api/me").status_code == 401
     assert client.get("/api/me", headers={"Authorization": "Bearer nope"}).status_code == 401
@@ -167,16 +168,25 @@ def test_seed_three_arenas_and_auth(client: TestClient) -> None:
     assert arenas_response.status_code == 200
     data = arenas_response.json()
     assert data["can_create"] is False
-    assert [arena["title"] for arena in data["open"]] == [
-        "Стартовая арена",
-        "Средняя арена",
-        "Крупная арена",
-    ]
-    assert [arena["min_stake"] for arena in data["open"]] == ["1.00", "3.00", "10.00"]
-    assert [arena["max_players"] for arena in data["open"]] == [2, 3, 4]
-    assert data["open"][0]["max_stake"] == "10.00"
-    assert data["open"][2]["max_stake"] == "100.00"
+    assert len(data["open"]) == 1
+    arena = data["open"][0]
+    assert arena["title"] == "Общая арена"
+    assert arena["status"] == "waiting"
+    assert arena["min_stake"] == "1.00"
+    assert arena["max_stake"] == "10.00"
+    assert arena["max_players"] == 30
+    assert arena["players_count"] == 0
+    assert arena["prize_pool"] == "0.00"
+    assert arena["participants"] == []
+    assert arena["winner"] is None
     assert data["recent"] == []
+
+    # Раунд идёт по общему расписанию: дедлайн — ближайшая граница, кратная 30 секундам.
+    server_time = parse_iso(data["server_time"])
+    starts_at = parse_iso(arena["starts_at"])
+    assert starts_at.timestamp() % 30 == 0
+    assert starts_at == game.round_deadline(server_time, 30)
+    assert timedelta(0) < starts_at - server_time <= timedelta(seconds=30)
 
 
 def test_deposit_credits_once_and_reconciles(client: TestClient, app) -> None:
@@ -265,7 +275,23 @@ def parse_iso(value: str) -> datetime:
     return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
-def test_arena_round_countdown_and_weighted_draw(client: TestClient, monkeypatch) -> None:
+def align_round_clock(app, clock) -> int:
+    """Ставит единственной открытой арене дедлайн по управляемым часам теста."""
+    from sqlalchemy import select
+
+    from backend.models import Arena
+
+    with app.state.SessionLocal() as db:
+        arena = db.scalar(select(Arena).where(Arena.status == "waiting"))
+        assert arena is not None
+        arena.starts_at = game.round_deadline(clock.now, app.state.settings.arena_round_seconds)
+        db.commit()
+        return arena.id
+
+
+def test_round_every_30_seconds_and_weighted_draw(
+    client: TestClient, app, monkeypatch
+) -> None:
     clock = FakeClock()
     monkeypatch.setattr(game, "utcnow", clock)
     tickets = iter([0, 3_500_000])
@@ -275,56 +301,63 @@ def test_arena_round_countdown_and_weighted_draw(client: TestClient, monkeypatch
     _, h2 = make_guest(client, "Игрок Б")
     assert topup(client, h1, "20") == "20.00"
     assert topup(client, h2, "20") == "20.00"
+    arena_id = align_round_clock(app, clock)
 
     board = client.get("/api/arenas", headers=h1).json()
-    arena1, arena2, _arena3 = [arena["id"] for arena in board["open"]]
     assert board["can_create"] is False
-    assert all(arena["starts_at"] is None for arena in board["open"])
+    assert [arena["id"] for arena in board["open"]] == [arena_id]
+    arena = board["open"][0]
+    assert arena["title"] == "Общая арена"
+    assert arena["max_players"] == 30
+    assert arena["min_stake"] == "1.00"
+    assert arena["max_stake"] == "10.00"
+    assert arena["participants"] == []
+    assert parse_iso(arena["starts_at"]) == clock.now + timedelta(seconds=30)
     assert parse_iso(board["server_time"]) == clock.now
 
-    # Создавать новую арену нельзя, пока открыты стартовые.
-    locked = client.post(
+    # Свои арены отключены: на сервере работает одна общая.
+    single_only = client.post(
         "/api/arenas",
         json={"title": "Своя", "min_stake": "1", "max_players": 2, "stake": "1"},
         headers=h1,
     )
-    assert locked.status_code == 409
-    assert locked.json()["error"]["code"] == "arenas_not_full"
+    assert single_only.status_code == 409
+    assert single_only.json()["error"]["code"] == "arena_single_only"
 
     # Валидация ставки и средств.
-    too_low = client.post(f"/api/arenas/{arena1}/join", json={"stake": "0.5"}, headers=h1)
+    too_low = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "0.5"}, headers=h1)
     assert too_low.status_code == 400
-    too_high = client.post(f"/api/arenas/{arena1}/join", json={"stake": "10.01"}, headers=h1)
+    too_high = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "10.01"}, headers=h1)
     assert too_high.status_code == 400
     _, h_empty = make_guest(client, "Без денег")
-    no_money = client.post(f"/api/arenas/{arena1}/join", json={"stake": "1"}, headers=h_empty)
+    no_money = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "1"}, headers=h_empty)
     assert no_money.status_code == 400
     assert no_money.json()["error"]["code"] == "insufficient_funds"
 
-    # Первая ставка запускает обратный отсчёт 20 секунд; розыгрыша сразу нет.
-    joined = client.post(f"/api/arenas/{arena1}/join", json={"stake": "2"}, headers=h1)
+    # Ставка не сдвигает конец раунда — он привязан к общему расписанию (:00 / :30).
+    joined = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "2"}, headers=h1)
     assert joined.status_code == 200, joined.text
     joined_data = joined.json()
     assert joined_data["balance"] == "18.00"
     assert joined_data["arena"]["status"] == "waiting"
     assert joined_data["arena"]["players_count"] == 1
     assert joined_data["arena"]["prize_pool"] == "2.00"
-    assert parse_iso(joined_data["arena"]["starts_at"]) == clock.now + timedelta(seconds=20)
+    assert parse_iso(joined_data["arena"]["starts_at"]) == clock.now + timedelta(seconds=30)
 
-    duplicate = client.post(f"/api/arenas/{arena1}/join", json={"stake": "1"}, headers=h1)
+    duplicate = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "1"}, headers=h1)
     assert duplicate.status_code == 409
     assert duplicate.json()["error"]["code"] == "already_joined"
 
-    # Пока отсчёт не истёк, арена открыта.
+    # Через 10 секунд раунд всё ещё идёт, дедлайн тот же.
     clock.advance(10)
     board = client.get("/api/arenas", headers=h1).json()
-    assert parse_iso(board["server_time"]) == clock.now
-    assert [arena["status"] for arena in board["open"]] == ["waiting", "waiting", "waiting"]
+    assert len(board["open"]) == 1
+    assert board["open"][0]["status"] == "waiting"
+    assert parse_iso(board["open"][0]["starts_at"]) == clock.now + timedelta(seconds=20)
     assert board["recent"] == []
 
-    # Вторая ставка перезапускает отсчёт и заполняет арену (2 игрока):
-    # до розыгрыша остаётся 5 секунд.
-    second = client.post(f"/api/arenas/{arena1}/join", json={"stake": "1"}, headers=h2)
+    # Второй игрок входит в тот же раунд; отсчёт не перезапускается.
+    second = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "1"}, headers=h2)
     assert second.status_code == 200, second.text
     second_data = second.json()
     assert second_data["balance"] == "19.00"
@@ -335,24 +368,18 @@ def test_arena_round_countdown_and_weighted_draw(client: TestClient, monkeypatch
         "Игрок А": 66.67,
         "Игрок Б": 33.33,
     }
-    assert parse_iso(arena_after["starts_at"]) == clock.now + timedelta(seconds=5)
+    assert parse_iso(arena_after["starts_at"]) == clock.now + timedelta(seconds=20)
 
-    # Заполненная арена не принимает новых игроков.
-    _, h3 = make_guest(client, "Лишний")
-    full = client.post(f"/api/arenas/{arena1}/join", json={"stake": "1"}, headers=h3)
-    assert full.status_code == 409
-    assert full.json()["error"]["code"] == "arena_full"
-
-    # За секунду до конца отсчёта розыгрыша ещё нет.
-    clock.advance(4)
-    detail = client.get(f"/api/arenas/{arena1}", headers=h1)
+    # За секунду до границы раунда розыгрыша ещё нет.
+    clock.advance(19)
+    detail = client.get(f"/api/arenas/{arena_id}", headers=h1)
     assert detail.status_code == 200
     assert detail.json()["arena"]["status"] == "waiting"
     assert detail.json()["balance"] == "18.00"
 
-    # Отсчёт истёк: сервер разыграл банк (тикет 0 → победа Игрока А).
+    # Ровно на границе (12:00:30) сервер разыгрывает банк: тикет 0 → победа Игрока А.
     clock.advance(1)
-    detail = client.get(f"/api/arenas/{arena1}", headers=h1).json()
+    detail = client.get(f"/api/arenas/{arena_id}", headers=h1).json()
     finished = detail["arena"]
     assert finished["status"] == "finished"
     assert finished["prize_pool"] == "3.00"
@@ -360,6 +387,7 @@ def test_arena_round_countdown_and_weighted_draw(client: TestClient, monkeypatch
     assert finished["winner"]["stake"] == "2.00"
     assert finished["winner"]["is_me"] is True
     assert finished["winner"]["index"] == 0
+    assert parse_iso(finished["finished_at"]) == clock.now
     assert detail["balance"] == "21.00"
 
     me1 = client.get("/api/me", headers=h1).json()
@@ -369,52 +397,74 @@ def test_arena_round_countdown_and_weighted_draw(client: TestClient, monkeypatch
     assert [t["kind"] for t in me1["transactions"]].count("arena_entry") == 1
     assert client.get("/api/me", headers=h2).json()["balance"] == "19.00"
 
+    # Сразу открыт следующий раунд с дедлайном на следующей границе (12:01:00).
     board = client.get("/api/arenas", headers=h1).json()
-    assert arena1 not in [arena["id"] for arena in board["open"]]
-    assert board["recent"][0]["id"] == arena1
+    assert len(board["open"]) == 1
+    next_arena = board["open"][0]
+    next_arena_id = next_arena["id"]
+    assert next_arena_id != arena_id
+    assert next_arena["players_count"] == 0
+    assert next_arena["prize_pool"] == "0.00"
+    assert parse_iso(next_arena["starts_at"]) == clock.now + timedelta(seconds=30)
+    assert board["recent"][0]["id"] == arena_id
     assert board["recent"][0]["winner"]["index"] == 0
     assert board["recent"][0]["finished_at"] is not None
 
-    closed = client.post(f"/api/arenas/{arena1}/join", json={"stake": "1"}, headers=h2)
+    closed = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "1"}, headers=h2)
     assert closed.status_code == 409
     assert closed.json()["error"]["code"] == "arena_closed"
 
-    # Средняя арена: 3 игрока. Каждая новая ставка перезапускает отсчёт,
-    # после заполнения до старта остаётся 5 секунд.
-    assert client.post(f"/api/arenas/{arena2}/join", json={"stake": "4"}, headers=h2).status_code == 200
-    clock.advance(12)
-    joined_h1 = client.post(f"/api/arenas/{arena2}/join", json={"stake": "6"}, headers=h1)
-    assert joined_h1.status_code == 200, joined_h1.text
-    assert parse_iso(joined_h1.json()["arena"]["starts_at"]) == clock.now + timedelta(seconds=20)
+    # Пустой раунд без ставок не создаёт новых арен: тот же слот продлевается
+    # до следующей границы расписания (12:01:05 → 12:01:30).
+    clock.advance(35)  # 12:01:05
+    board = client.get("/api/arenas", headers=h1).json()
+    assert [arena["id"] for arena in board["open"]] == [next_arena_id]
+    assert parse_iso(board["open"][0]["starts_at"]) == clock.now + timedelta(seconds=25)
+    assert len(board["recent"]) == 1
 
-    clock.advance(12)
+    # Второй раунд: три игрока, разные ставки.
     _, h4 = make_guest(client, "Игрок В")
     assert topup(client, h4, "3") == "3.00"
-    arena2_end = client.post(f"/api/arenas/{arena2}/join", json={"stake": "3"}, headers=h4)
-    assert arena2_end.status_code == 200, arena2_end.text
-    arena2_data = arena2_end.json()
-    assert arena2_data["balance"] == "0.00"
-    # Пока идёт отсчёт, арена ещё не завершена, хотя уже заполнена.
-    assert arena2_data["arena"]["status"] == "waiting"
-    assert parse_iso(arena2_data["arena"]["starts_at"]) == clock.now + timedelta(seconds=5)
-    assert client.get("/api/arenas", headers=h1).json()["can_create"] is False
+    clock.advance(5)  # 12:01:10
+    assert (
+        client.post(f"/api/arenas/{next_arena_id}/join", json={"stake": "4"}, headers=h2).status_code
+        == 200
+    )
+    clock.advance(5)  # 12:01:15
+    joined_h1 = client.post(f"/api/arenas/{next_arena_id}/join", json={"stake": "6"}, headers=h1)
+    assert joined_h1.status_code == 200, joined_h1.text
+    assert parse_iso(joined_h1.json()["arena"]["starts_at"]) == clock.now + timedelta(seconds=15)
+    clock.advance(5)  # 12:01:20
+    arena_end = client.post(f"/api/arenas/{next_arena_id}/join", json={"stake": "3"}, headers=h4)
+    assert arena_end.status_code == 200, arena_end.text
+    assert arena_end.json()["balance"] == "0.00"
+    # Пока раунд не закончился, арена ещё открыта.
+    assert arena_end.json()["arena"]["status"] == "waiting"
+    assert parse_iso(arena_end.json()["arena"]["starts_at"]) == clock.now + timedelta(seconds=10)
 
-    clock.advance(5)
-    board = client.get("/api/arenas", headers=h4).json()
-    arena2_result = next(arena for arena in board["recent"] if arena["id"] == arena2)
-    assert arena2_result["status"] == "finished"
-    assert arena2_result["prize_pool"] == "13.00"
-    # Тикет 3.5M при банке 13M: 4M (Б) + 6M (А) + 3M (В) → выигрывает Б,
+    # Граница 12:01:30: тикет 3.5M при банке 13M — 4M (Б) → выигрывает Б,
     # хотя его ставка меньше ставки А.
-    assert arena2_result["winner"]["name"] == "Игрок Б"
-    assert arena2_result["winner"]["index"] == 0
-    assert arena2_result["winner"]["is_me"] is False
+    clock.advance(10)
+    board = client.get("/api/arenas", headers=h4).json()
+    result = next(arena for arena in board["recent"] if arena["id"] == next_arena_id)
+    assert result["status"] == "finished"
+    assert result["prize_pool"] == "13.00"
+    assert result["winner"]["name"] == "Игрок Б"
+    assert result["winner"]["index"] == 0
+    assert result["winner"]["is_me"] is False
     assert client.get("/api/me", headers=h2).json()["balance"] == "28.00"
     assert client.get("/api/me", headers=h1).json()["balance"] == "15.00"
     assert client.get("/api/me", headers=h4).json()["balance"] == "0.00"
 
+    # Следующий раунд открыт сразу после розыгрыша, дедлайн — 12:02:00.
+    assert len(board["open"]) == 1
+    assert board["open"][0]["id"] not in (arena_id, next_arena_id)
+    assert parse_iso(board["open"][0]["starts_at"]) == clock.now + timedelta(seconds=30)
 
-def test_arena_lone_player_is_refunded_and_arena_resets(client: TestClient, monkeypatch) -> None:
+
+def test_lone_player_gets_refund_and_same_arena_continues(
+    client: TestClient, app, monkeypatch
+) -> None:
     clock = FakeClock()
     monkeypatch.setattr(game, "utcnow", clock)
     rand_calls: list[int] = []
@@ -426,30 +476,32 @@ def test_arena_lone_player_is_refunded_and_arena_resets(client: TestClient, monk
 
     _, h1 = make_guest(client, "Одиночка")
     assert topup(client, h1, "10") == "10.00"
-    arena_id = client.get("/api/arenas", headers=h1).json()["open"][0]["id"]
+    arena_id = align_round_clock(app, clock)
 
     joined = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "3"}, headers=h1)
     assert joined.status_code == 200, joined.text
     assert joined.json()["balance"] == "7.00"
-    assert parse_iso(joined.json()["arena"]["starts_at"]) == clock.now + timedelta(seconds=20)
+    assert parse_iso(joined.json()["arena"]["starts_at"]) == clock.now + timedelta(seconds=30)
 
-    # До конца отсчёта ничего не происходит.
-    clock.advance(19)
+    # До границы раунда ничего не происходит.
+    clock.advance(29)
     waiting = client.get(f"/api/arenas/{arena_id}", headers=h1).json()
     assert waiting["arena"]["status"] == "waiting"
     assert waiting["arena"]["players_count"] == 1
     assert waiting["balance"] == "7.00"
 
-    # Отсчёт истёк, второй игрок не пришёл: ставка возвращается, арена снова открыта.
-    clock.advance(2)
+    # Раунд закончился, соперника нет: ставка возвращается, арена продолжает работу
+    # по общему расписанию (следующая граница — 12:01:00).
+    clock.advance(2)  # 12:00:31
     reset = client.get(f"/api/arenas/{arena_id}", headers=h1).json()
     arena = reset["arena"]
+    assert arena["id"] == arena_id
     assert arena["status"] == "waiting"
     assert arena["players_count"] == 0
     assert arena["participants"] == []
     assert arena["prize_pool"] == "0.00"
-    assert arena["starts_at"] is None
     assert arena["winner"] is None
+    assert parse_iso(arena["starts_at"]) == datetime(2026, 1, 10, 12, 1, 0, tzinfo=timezone.utc)
     assert reset["balance"] == "10.00"
     assert rand_calls == []  # розыгрыш не проводился
 
@@ -459,127 +511,177 @@ def test_arena_lone_player_is_refunded_and_arena_resets(client: TestClient, monk
     assert me["transactions"][0]["amount"] == "3.00"
     assert "Возврат ставки" in me["transactions"][0]["title"]
 
-    # После возврата можно снова сделать ставку — отсчёт запускается заново.
+    # После возврата можно снова сделать ставку — дедлайн раунда не сдвигается.
     again = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "3"}, headers=h1)
     assert again.status_code == 200, again.text
     assert again.json()["balance"] == "7.00"
     assert again.json()["arena"]["players_count"] == 1
-    assert parse_iso(again.json()["arena"]["starts_at"]) == clock.now + timedelta(seconds=20)
+    assert parse_iso(again.json()["arena"]["starts_at"]) == datetime(
+        2026, 1, 10, 12, 1, 0, tzinfo=timezone.utc
+    )
 
 
-def test_arena_creation_after_all_rounds_finish(client: TestClient, app, monkeypatch) -> None:
-    from sqlalchemy import update
+def test_arena_holds_up_to_30_players(client: TestClient, app, monkeypatch) -> None:
+    clock = FakeClock()
+    monkeypatch.setattr(game, "utcnow", clock)
+    arena_id = align_round_clock(app, clock)
 
-    from backend.models import Arena
+    guests = []
+    for index in range(31):
+        _, headers = make_guest(client, f"Игрок {index + 1}")
+        assert topup(client, headers, "2") == "2.00"
+        guests.append(headers)
+
+    joined = None
+    for index, headers in enumerate(guests[:30]):
+        joined = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "1"}, headers=headers)
+        assert joined.status_code == 200, (index, joined.text)
+    assert joined is not None
+    arena = joined.json()["arena"]
+    assert arena["players_count"] == 30
+    assert arena["max_players"] == 30
+    assert arena["prize_pool"] == "30.00"
+    assert len(arena["participants"]) == 30
+
+    # 31-й участник уже не помещается в арену, его баланс не меняется.
+    full = client.post(f"/api/arenas/{arena_id}/join", json={"stake": "1"}, headers=guests[30])
+    assert full.status_code == 409
+    assert full.json()["error"]["code"] == "arena_full"
+    assert client.get("/api/me", headers=guests[30]).json()["balance"] == "2.00"
+
+    # На границе раунда банк 30 USDT уходит одному победителю.
+    clock.advance(30)
+    detail = client.get(f"/api/arenas/{arena_id}", headers=guests[0]).json()
+    finished = detail["arena"]
+    assert finished["status"] == "finished"
+    assert finished["winner"] is not None
+    assert finished["winner"]["stake"] == "1.00"
+    assert finished["prize_pool"] == "30.00"
+    winner_index = finished["winner"]["index"]
+    assert isinstance(winner_index, int)
+    assert 0 <= winner_index < 30
+    assert client.get("/api/me", headers=guests[winner_index]).json()["balance"] == "31.00"
+    loser_headers = guests[(winner_index + 1) % 30]
+    assert client.get("/api/me", headers=loser_headers).json()["balance"] == "1.00"
+
+
+def test_single_arena_migration_refunds_extra_arenas(
+    client: TestClient, app, monkeypatch
+) -> None:
+    from sqlalchemy import select
+
+    from backend.models import AppSetting, Arena, ArenaParticipant, User
 
     clock = FakeClock()
     monkeypatch.setattr(game, "utcnow", clock)
-    # Тикеты: первый розыгрыш (арена 1) — победа Игрока А; второй (своя арена) — победа Игрока Б.
-    tickets = iter([0, 2_500_000])
-    monkeypatch.setattr(game.secrets, "randbelow", lambda total: next(tickets))
 
-    _, h1 = make_guest(client, "Игрок А")
-    _, h2 = make_guest(client, "Игрок Б")
-    assert topup(client, h1, "20") == "20.00"
-    assert topup(client, h2, "20") == "20.00"
-
-    board = client.get("/api/arenas", headers=h1).json()
-    arena1, arena2, arena3 = [arena["id"] for arena in board["open"]]
-    # Подготовим состояние: две стартовые арены уже завершены.
-    with app.state.SessionLocal() as db:
-        db.execute(
-            update(Arena)
-            .where(Arena.id.in_([arena2, arena3]))
-            .values(status="finished", finished_at=clock.now)
-        )
-        db.commit()
-
-    assert client.post(f"/api/arenas/{arena1}/join", json={"stake": "2"}, headers=h1).status_code == 200
-    assert client.post(f"/api/arenas/{arena1}/join", json={"stake": "1"}, headers=h2).status_code == 200
-    clock.advance(5)
-    board = client.get("/api/arenas", headers=h1).json()
-    assert board["open"] == []
-    assert board["can_create"] is True
-    assert len(board["recent"]) == 3
-
-    # Все открытые арены заполнены (розыграны) → можно создать свою.
-    created = client.post(
-        "/api/arenas",
-        json={"title": "Вечерняя арена", "min_stake": "1", "max_players": 2, "stake": "2"},
-        headers=h1,
-    )
-    assert created.status_code == 200, created.text
-    created_data = created.json()
-    assert created_data["balance"] == "19.00"  # 20 - 2 + 3 (выигрыш) - 2 (своя ставка)
-    arena = created_data["arena"]
-    assert arena["title"] == "Вечерняя арена"
-    assert arena["status"] == "waiting"
-    assert arena["is_seed"] is False
-    assert arena["created_by_me"] is True
-    assert arena["players_count"] == 1
-    assert arena["participants"][0]["is_me"] is True
-    assert arena["prize_pool"] == "2.00"
-    assert parse_iso(arena["starts_at"]) == clock.now + timedelta(seconds=20)
-
-    board = client.get("/api/arenas", headers=h1).json()
-    assert board["can_create"] is False
-    assert len(board["open"]) == 1
-    blocked = client.post(
-        "/api/arenas",
-        json={"title": "Ещё одна", "min_stake": "1", "max_players": 2, "stake": "1"},
-        headers=h2,
-    )
-    assert blocked.status_code == 409
-    assert blocked.json()["error"]["code"] == "arenas_not_full"
-
-    # Второй игрок заполняет пользовательскую арену: старт через 5 секунд.
-    join_created = client.post(f"/api/arenas/{arena['id']}/join", json={"stake": "1"}, headers=h2)
-    assert join_created.status_code == 200, join_created.text
-    assert join_created.json()["balance"] == "18.00"  # 20 - 1 (арена 1) - 1 (своя)
-    assert join_created.json()["arena"]["status"] == "waiting"
-    assert parse_iso(join_created.json()["arena"]["starts_at"]) == clock.now + timedelta(seconds=5)
-
-    clock.advance(5)
-    board = client.get("/api/arenas", headers=h1).json()
-    assert board["open"] == []
-    assert board["can_create"] is True
-    result = board["recent"][0]
-    assert result["id"] == arena["id"]
-    assert result["status"] == "finished"
-    assert result["prize_pool"] == "3.00"
-    # Тикет 2.5M при банке 3M (2M + 1M) → выигрывает второй игрок.
-    assert result["winner"]["name"] == "Игрок Б"
-    assert result["winner"]["index"] == 1
-    assert result["winner"]["is_me"] is False
-    assert client.get("/api/me", headers=h2).json()["balance"] == "21.00"
-    assert client.get("/api/me", headers=h1).json()["balance"] == "19.00"
-
-
-def test_legacy_arena_with_stake_gets_countdown(client: TestClient, app) -> None:
-    from sqlalchemy import select
-
-    from backend.models import Arena
-
-    _, h1 = make_guest(client, "Старый игрок")
+    _, h1 = make_guest(client, "Первый")
+    _, h2 = make_guest(client, "Второй")
     assert topup(client, h1, "10") == "10.00"
-    arena_id = client.get("/api/arenas", headers=h1).json()["open"][0]["id"]
+    assert topup(client, h2, "10") == "10.00"
+    seed_id = align_round_clock(app, clock)
+    assert client.post(f"/api/arenas/{seed_id}/join", json={"stake": "2"}, headers=h1).status_code == 200
 
+    # Имитируем старую базу: несколько открытых арен и ещё не выполненная миграция.
     with app.state.SessionLocal() as db:
-        arena = db.scalar(select(Arena).where(Arena.id == arena_id))
-        assert arena is not None
-        # Состояние до обновления: ставка уже в банке, но обратного отсчёта ещё нет.
-        arena.prize_pool_micro = 2_000_000
-        arena.starts_at = None
+        flag = db.get(AppSetting, game.SINGLE_ARENA_KEY)
+        assert flag is not None
+        db.delete(flag)
+
+        h2_user = db.scalar(select(User).where(User.first_name == "Второй"))
+        assert h2_user is not None
+        h2_id = h2_user.id
+        h2_user.balance_micro -= 3_000_000
+        extra = Arena(
+            title="Крупная арена",
+            min_stake_micro=10_000_000,
+            max_players=4,
+            prize_pool_micro=3_000_000,
+            status="waiting",
+            is_seed=True,
+            created_at=clock.now,
+            starts_at=None,
+        )
+        db.add(extra)
+        db.flush()
+        extra_id = extra.id
+        db.add(
+            ArenaParticipant(
+                arena_id=extra.id,
+                user_id=h2_id,
+                stake_micro=3_000_000,
+                joined_at=clock.now,
+            )
+        )
+        empty = Arena(
+            title="Средняя арена",
+            min_stake_micro=3_000_000,
+            max_players=3,
+            prize_pool_micro=0,
+            status="waiting",
+            is_seed=True,
+            created_at=clock.now,
+            starts_at=None,
+        )
+        db.add(empty)
+        db.flush()
+        empty_id = empty.id
         db.commit()
 
-        game.schedule_legacy_arenas(db, app.state.settings)
-
+        game.ensure_single_round_arena(db, app.state.settings)
         db.expire_all()
-        updated = db.get(Arena, arena_id)
-        assert updated is not None
-        assert updated.starts_at is not None
-        delta = updated.starts_at.replace(tzinfo=timezone.utc) - game.utcnow()
-        assert timedelta(seconds=15) < delta <= timedelta(seconds=20)
+
+        waiting = list(db.scalars(select(Arena).where(Arena.status == "waiting")).all())
+        assert len(waiting) == 1
+        keeper = waiting[0]
+        # Остаётся арена, в которой уже были игроки; остальные закрываются.
+        assert keeper.id == seed_id
+        assert keeper.title == "Общая арена"
+        assert keeper.max_players == 30
+        assert keeper.min_stake_micro == 1_000_000
+        assert keeper.prize_pool_micro == 2_000_000
+        assert keeper.starts_at is not None
+        keeper_start = keeper.starts_at.replace(tzinfo=timezone.utc)
+        assert keeper_start == datetime(2026, 1, 10, 12, 0, 30, tzinfo=timezone.utc)
+
+        extra_after = db.get(Arena, extra_id)
+        assert extra_after is not None
+        assert extra_after.status == "cancelled"
+        assert extra_after.prize_pool_micro == 0
+        assert extra_after.finished_at is not None
+        empty_after = db.get(Arena, empty_id)
+        assert empty_after is not None
+        assert empty_after.status == "cancelled"
+        assert db.get(AppSetting, game.SINGLE_ARENA_KEY) is not None
+
+        # Ставка из закрытой арены вернулась игроку.
+        h2_after = db.get(User, h2_id)
+        assert h2_after is not None
+        assert h2_after.balance_micro == 10_000_000
+
+    # Повторный запуск миграции безопасен и ничего не меняет.
+    with app.state.SessionLocal() as db:
+        game.ensure_single_round_arena(db, app.state.settings)
+        db.expire_all()
+        waiting = list(db.scalars(select(Arena).where(Arena.status == "waiting")).all())
+        assert [arena.id for arena in waiting] == [seed_id]
+        assert waiting[0].title == "Общая арена"
+        assert waiting[0].starts_at is not None
+        assert waiting[0].starts_at.replace(tzinfo=timezone.utc) == keeper_start
+
+    board = client.get("/api/arenas", headers=h2).json()
+    assert [arena["id"] for arena in board["open"]] == [seed_id]
+    assert board["open"][0]["title"] == "Общая арена"
+    assert board["open"][0]["max_players"] == 30
+    assert [p["name"] for p in board["open"][0]["participants"]] == ["Первый"]
+    assert board["open"][0]["prize_pool"] == "2.00"
+
+    me2 = client.get("/api/me", headers=h2).json()
+    assert me2["balance"] == "10.00"
+    refunds = [item for item in me2["transactions"] if item["kind"] == "arena_refund"]
+    assert len(refunds) == 1
+    assert refunds[0]["amount"] == "3.00"
+    assert "Возврат ставки" in refunds[0]["title"]
 
 
 def test_ensure_column_adds_missing_column(tmp_path) -> None:
@@ -607,54 +709,6 @@ def test_ensure_column_adds_missing_column(tmp_path) -> None:
         assert rows == [(1, "Старая арена", None)]
     finally:
         engine.dispose()
-
-
-def test_create_arena_auto_title_and_limits(client: TestClient, app) -> None:
-    # Подготовим состояние «все арены заполнены», не прогоняя 9 входов.
-    from sqlalchemy import update
-
-    SessionLocal = app.state.SessionLocal
-    with SessionLocal() as db:
-        from backend.models import Arena
-
-        db.execute(update(Arena).where(Arena.status == "waiting").values(status="finished"))
-        db.commit()
-
-    _, headers = make_guest(client, "Создатель")
-    assert topup(client, headers, "10") == "10.00"
-
-    # min_stake ниже лимита / выше лимита / неверное число игроков.
-    bad_min = client.post(
-        "/api/arenas",
-        json={"min_stake": "0.5", "max_players": 2, "stake": "1"},
-        headers=headers,
-    )
-    assert bad_min.status_code == 400
-    bad_players = client.post(
-        "/api/arenas",
-        json={"min_stake": "1", "max_players": 5, "stake": "1"},
-        headers=headers,
-    )
-    assert bad_players.status_code in (400, 422)
-    bad_stake = client.post(
-        "/api/arenas",
-        json={"min_stake": "2", "max_players": 2, "stake": "1"},
-        headers=headers,
-    )
-    assert bad_stake.status_code == 400
-
-    created = client.post(
-        "/api/arenas",
-        json={"title": "   ", "min_stake": "2", "max_players": 3, "stake": "4"},
-        headers=headers,
-    )
-    assert created.status_code == 200, created.text
-    arena = created.json()["arena"]
-    assert arena["title"] == "Арена Создатель"
-    assert arena["min_stake"] == "2.00"
-    assert arena["max_stake"] == "20.00"
-    assert arena["max_players"] == 3
-    assert created.json()["balance"] == "6.00"
 
 
 def test_telegram_auth_links_guest_and_rotates_token(client: TestClient, app) -> None:

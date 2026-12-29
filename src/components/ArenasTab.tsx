@@ -1,32 +1,97 @@
+import { useEffect, useState } from 'react';
 import {
   Crown,
   Plus,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Swords,
+  Timer,
   Trophy,
   Users,
 } from 'lucide-react';
 import { formatShortDate } from '../format';
-import type { Arena, ArenasResponse } from '../types';
+import type { Arena, ArenasResponse, Participant } from '../types';
 import { Avatar } from './Avatar';
 
 type ArenasTabProps = {
   arenas: ArenasResponse;
+  /** Длительность раунда в секундах: новая общая арена стартует каждые `roundSeconds` секунд. */
+  roundSeconds: number;
+  /** Смещение часов клиента относительно сервера (мс) — для честного отсчёта раунда. */
+  serverOffsetMs: number;
   refreshing: boolean;
   onRefresh: () => void;
+  /** Тихий запрос списка, когда таймер раунда дошёл до нуля. */
+  onRoundDue: () => void;
   /** Открывает экран колеса выбранной арены. */
   onOpenArena: (arenaId: number) => void;
-  onOpenCreate: () => void;
 };
 
-function arenaTags(arena: Arena) {
+function arenasWord(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'арена';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'арены';
+  return 'арен';
+}
+
+/** Таймер до границы раунда и полоса прогресса; по нулю один раз просит обновить список. */
+function RoundProgress({
+  startsAt,
+  roundSeconds,
+  serverOffsetMs,
+  onDue,
+}: {
+  startsAt: string | null;
+  roundSeconds: number;
+  serverOffsetMs: number;
+  onDue: () => void;
+}) {
+  const target = startsAt ? Date.parse(startsAt) : NaN;
+  const [nowMs, setNowMs] = useState(() => Date.now() + serverOffsetMs);
+
+  useEffect(() => {
+    if (Number.isNaN(target)) return;
+    const update = () => setNowMs(Date.now() + serverOffsetMs);
+    update();
+    const timer = window.setInterval(update, 250);
+    return () => window.clearInterval(timer);
+  }, [target, serverOffsetMs]);
+
+  const remainingMs = Number.isNaN(target) ? 0 : target - nowMs;
+  const isDue = !Number.isNaN(target) && remainingMs <= 0;
+
+  // Сервер закрывает раунд лениво (при любом запросе). Когда таймер дошёл до нуля,
+  // мягко опрашиваем сервер, пока он не вернёт следующий раунд.
+  useEffect(() => {
+    if (!isDue) return;
+    onDue();
+    const retry = window.setInterval(onDue, 900);
+    return () => window.clearInterval(retry);
+  }, [isDue, onDue]);
+
+  if (Number.isNaN(target)) return null;
+
+  const totalMs = Math.max(roundSeconds, 1) * 1000;
+  const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+  const progress = Math.min(100, Math.max(0, (remainingMs / totalMs) * 100));
+
   return (
-    <>
-      {arena.is_seed && <span className="tag">Стартовая</span>}
-      {arena.created_by_me && <span className="tag tag-own">Ваша</span>}
-    </>
+    <div
+      className={`arena-round ${remainingSeconds <= 5 ? 'is-soon' : ''}`}
+      aria-label={`До начала раунда ${remainingSeconds} сек`}
+    >
+      <div className="arena-round-head">
+        <span>
+          <Timer size={13} aria-hidden="true" />
+          До начала раунда
+        </span>
+        <b>{remainingSeconds} сек</b>
+      </div>
+      <div className="arena-round-bar" aria-hidden="true">
+        <span style={{ width: `${progress}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -67,10 +132,16 @@ function ParticipantRow({
 
 function OpenArenaCard({
   arena,
-  onJoinClick,
+  roundSeconds,
+  serverOffsetMs,
+  onOpen,
+  onRoundDue,
 }: {
   arena: Arena;
-  onJoinClick: () => void;
+  roundSeconds: number;
+  serverOffsetMs: number;
+  onOpen: () => void;
+  onRoundDue: () => void;
 }) {
   const freeSlots = Math.max(arena.max_players - arena.players_count, 0);
   const alreadyIn = arena.participants.some((participant) => participant.is_me);
@@ -81,13 +152,26 @@ function OpenArenaCard({
       <div className="arena-top">
         <div className="arena-title-wrap">
           <h3>{arena.title}</h3>
-          <div className="arena-tags">{arenaTags(arena)}</div>
+          <div className="arena-tags">
+            <span className="tag">Раунд каждые {roundSeconds} сек</span>
+            <span className="tag">До {arena.max_players} игроков</span>
+          </div>
         </div>
-        <span className="slots-badge" aria-label={`Игроков: ${arena.players_count} из ${arena.max_players}`}>
+        <span
+          className="slots-badge"
+          aria-label={`Игроков: ${arena.players_count} из ${arena.max_players}`}
+        >
           <Users size={13} />
           {arena.players_count} / {arena.max_players}
         </span>
       </div>
+
+      <RoundProgress
+        startsAt={arena.starts_at}
+        roundSeconds={roundSeconds}
+        serverOffsetMs={serverOffsetMs}
+        onDue={onRoundDue}
+      />
 
       <div className="arena-stats">
         <div>
@@ -102,7 +186,7 @@ function OpenArenaCard({
         </div>
       </div>
 
-      <ul className="participants">
+      <ul className="participants arena-participants" aria-label="Участники текущего раунда">
         {arena.participants.map((participant, index) => (
           <ParticipantRow
             key={`${participant.name}-${index}`}
@@ -115,32 +199,62 @@ function OpenArenaCard({
             showChance={showChance}
           />
         ))}
-        {Array.from({ length: freeSlots }).map((_, index) => (
-          <li key={`free-${index}`} className="participant participant-empty">
-            <span className="avatar-chip avatar-sm avatar-empty" aria-hidden="true">
+        {freeSlots > 0 && (
+          <li className="participant participant-empty">
+            <span className="avatar-chip avatar-empty" aria-hidden="true">
               <Plus size={14} />
             </span>
             <div className="participant-info">
-              <span>Свободное место</span>
+              {arena.participants.length === 0 ? (
+                <>
+                  <b>Ставок пока нет</b>
+                  <span>Свободно мест: {freeSlots} — сделайте первую</span>
+                </>
+              ) : (
+                <>
+                  <b>Свободно мест: {freeSlots}</b>
+                  <span>Можно присоединиться до конца отсчёта</span>
+                </>
+              )}
             </div>
           </li>
-        ))}
+        )}
       </ul>
 
-      <button type="button" className="btn btn-primary btn-block" onClick={onJoinClick}>
+      <button type="button" className="btn btn-primary btn-block" onClick={onOpen}>
         {alreadyIn ? 'Зайти в арену · вы в игре' : 'Зайти в арену'}
       </button>
-      {showChance && !alreadyIn && (
+      {alreadyIn ? (
+        <p className="arena-footnote">
+          Ваша ставка уже в банке. Раунд начнётся автоматически, когда таймер дойдёт до нуля.
+        </p>
+      ) : showChance ? (
         <p className="arena-footnote">
           Шанс победы зависит от вашей доли в банке: чем больше ставка — тем он выше.
         </p>
-      )}
+      ) : null}
     </article>
   );
 }
 
 function RecentArenaCard({ arena }: { arena: Arena }) {
   const winner = arena.winner;
+  const winnerParticipant =
+    winner && winner.index !== null ? arena.participants[winner.index] : undefined;
+  const meParticipant = arena.participants.find((participant) => participant.is_me);
+
+  // В одном раунде может быть до 30 участников — в карточке показываем только первых
+  // (победителя, вас и ещё несколько), остальных сворачиваем в «ещё N».
+  const ordered: Participant[] = [];
+  if (winnerParticipant) ordered.push(winnerParticipant);
+  if (meParticipant && meParticipant !== winnerParticipant) ordered.push(meParticipant);
+  for (const participant of arena.participants) {
+    if (ordered.length >= 5) break;
+    if (!ordered.includes(participant)) ordered.push(participant);
+  }
+  const shown = ordered.slice(0, 5);
+  const restCount = arena.participants.length - shown.length;
+
   return (
     <article className={`card recent-card ${winner?.is_me ? 'recent-card-win' : ''}`}>
       <div className={`recent-icon ${winner?.is_me ? 'recent-icon-win' : ''}`} aria-hidden="true">
@@ -155,15 +269,18 @@ function RecentArenaCard({ arena }: { arena: Arena }) {
           {winner ? ` · ставка победителя ${winner.stake} USDT` : ''}
         </span>
         <div className="recent-chances">
-          {arena.participants.map((participant, index) => (
+          {shown.map((participant, index) => (
             <span
               key={`${participant.name}-${index}`}
-              className={`mini-chip ${participant.is_me ? 'mini-chip-me' : ''}`}
+              className={`mini-chip ${participant.is_me ? 'mini-chip-me' : ''} ${
+                participant === winnerParticipant ? 'mini-chip-winner' : ''
+              }`}
             >
               {participant.is_me ? 'Вы' : participant.name}: {participant.stake} USDT ·{' '}
               {participant.chance.toFixed(1)}%
             </span>
           ))}
+          {restCount > 0 && <span className="mini-chip">ещё {restCount}</span>}
         </div>
       </div>
       <time className="recent-date" dateTime={arena.finished_at ?? undefined}>
@@ -175,14 +292,16 @@ function RecentArenaCard({ arena }: { arena: Arena }) {
 
 export function ArenasTab({
   arenas,
+  roundSeconds,
+  serverOffsetMs,
   refreshing,
   onRefresh,
+  onRoundDue,
   onOpenArena,
-  onOpenCreate,
 }: ArenasTabProps) {
-  const myOpenArenas = arenas.open.filter((arena) =>
-    arena.participants.some((participant) => participant.is_me),
-  ).length;
+  const current = arenas.open[0] ?? null;
+  const maxPlayers = current?.max_players ?? 30;
+  const inRound = Boolean(current?.participants.some((participant) => participant.is_me));
 
   return (
     <>
@@ -192,12 +311,14 @@ export function ArenasTab({
           <h2>Батлы</h2>
         </div>
         <div className="page-head-actions">
-          <span className="count-badge">{arenas.open.length} открыто</span>
+          <span className="count-badge">
+            {arenas.open.length} {arenasWord(arenas.open.length)}
+          </span>
           <button
             type="button"
             className="icon-btn icon-btn-ghost"
             onClick={onRefresh}
-            aria-label="Обновить список арен"
+            aria-label="Обновить арену"
             disabled={refreshing}
           >
             <RefreshCw size={16} className={refreshing ? 'spin' : ''} />
@@ -212,57 +333,38 @@ export function ArenasTab({
         <div>
           <h3>Как работает колесо</h3>
           <p>
-            Нажмите «Зайти в арену» — откроется колесо, где можно сделать ставку. Когда отсчёт
-            дойдёт до нуля, сервер запустит розыгрыш: колесо остановится на победителе, и он
-            заберёт весь банк. Шанс каждого равен его доле в банке.
+            Одна общая арена до {maxPlayers} игроков, новый раунд — каждые {roundSeconds} секунд.
+            Нажмите «Зайти в арену» и сделайте ставку до конца отсчёта. Когда таймер дойдёт до
+            нуля, сервер разыграет банк: колесо остановится на победителе, и он заберёт весь банк.
+            Шанс победы равен доле ставки в банке; если вы останетесь единственным игроком,
+            ставка вернётся.
           </p>
         </div>
       </div>
 
-      {arenas.open.length > 0 ? (
+      {current ? (
         <>
           <div className="section-title">
             <h3>Открытые арены</h3>
-            {myOpenArenas > 0 && <span className="section-note">Вы участвуете в {myOpenArenas}</span>}
+            {inRound && <span className="section-note">Вы в игре</span>}
           </div>
           <div className="arena-list">
-            {arenas.open.map((arena) => (
-              <OpenArenaCard
-                key={arena.id}
-                arena={arena}
-                onJoinClick={() => onOpenArena(arena.id)}
-              />
-            ))}
+            <OpenArenaCard
+              arena={current}
+              roundSeconds={roundSeconds}
+              serverOffsetMs={serverOffsetMs}
+              onOpen={() => onOpenArena(current.id)}
+              onRoundDue={onRoundDue}
+            />
           </div>
-          {arenas.can_create && (
-            <button type="button" className="btn btn-secondary btn-block create-cta" onClick={onOpenCreate}>
-              <Plus size={17} />
-              Создать свою арену
-            </button>
-          )}
         </>
-      ) : arenas.can_create ? (
-        <div className="empty-card create-empty">
-          <div className="empty-icon" aria-hidden="true">
-            <Sparkles size={24} />
-          </div>
-          <h3>Все арены заполнены</h3>
-          <p>
-            Сейчас нет открытых арен. Создайте свою: задайте минимальную ставку, число
-            игроков и внесите свою ставку — остальные смогут присоединиться.
-          </p>
-          <button type="button" className="btn btn-primary create-empty-btn" onClick={onOpenCreate}>
-            <Plus size={17} />
-            Создать арену
-          </button>
-        </div>
       ) : (
         <div className="empty-card">
           <div className="empty-icon" aria-hidden="true">
             <Swords size={24} />
           </div>
           <h3>Открытых арен нет</h3>
-          <p>Обновите список чуть позже — арены появятся здесь.</p>
+          <p>Обновите список чуть позже — общая арена появится здесь.</p>
         </div>
       )}
 
@@ -283,11 +385,10 @@ export function ArenasTab({
       <div className="fair-line fair-line-card">
         <ShieldCheck size={14} />
         <span>
-          Ставки списываются с баланса, банк и победитель считаются на сервере. Создать свою
-          арену можно, когда все открытые арены заполнены.
+          Раунды идут каждые {roundSeconds} секунд по общему расписанию. Ставки списываются с
+          баланса, банк и победитель считаются на сервере; шанс победы пропорционален ставке.
         </span>
       </div>
-
     </>
   );
 }

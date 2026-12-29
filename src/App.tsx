@@ -21,8 +21,6 @@ import type {
   AppConfig,
   Arena,
   ArenasResponse,
-  CreateArenaPayload,
-  CreateArenaResponse,
   Currency,
   GuestProfile,
   Invoice,
@@ -32,7 +30,6 @@ import type {
 import { ArenaWheelScreen } from './components/ArenaWheelScreen';
 import { ArenasTab } from './components/ArenasTab';
 import { CasesTab } from './components/CasesTab';
-import { CreateArenaSheet } from './components/CreateArenaSheet';
 import { ProfileTab } from './components/ProfileTab';
 import { WalletSheet } from './components/WalletSheet';
 
@@ -260,9 +257,10 @@ export default function App() {
   const [currency, setCurrency] = useState<Currency>(() => readStoredCurrency());
 
   const [walletOpen, setWalletOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
   const [wheelArenaId, setWheelArenaId] = useState<number | null>(null);
   const [wheelArena, setWheelArena] = useState<Arena | null>(null);
+  /** id завершённой арены, для которой уже запросили свежий список (следующий раунд). */
+  const finishedWheelRef = useRef<number | null>(null);
   /** Смещение часов клиента относительно сервера (мс) — для честного отсчёта. */
   const [serverOffsetMs, setServerOffsetMs] = useState(0);
   const [invoice, setInvoiceState] = useState<Invoice | null>(null);
@@ -361,25 +359,32 @@ export default function App() {
   );
 
   const refreshArenas = useCallback(
-    async (silent = true): Promise<void> => {
-      if (!token) return;
+    async (silent = true): Promise<ArenasResponse | null> => {
+      if (!token) return null;
       if (!silent) setArenasRefreshing(true);
       try {
         const data = await api.getArenas(token);
         setArenas(data);
         setServerOffsetMs(Date.parse(data.server_time) - Date.now());
+        return data;
       } catch (error) {
         if (isUnauthorized(error)) {
           handleAuthExpired();
-          return;
+          return null;
         }
         if (!silent) showToast(errorMessage(error), 'error');
+        return null;
       } finally {
         if (!silent) setArenasRefreshing(false);
       }
     },
     [token, handleAuthExpired, showToast],
   );
+
+  /** Тихий запрос списка, когда таймер раунда на карточке дошёл до нуля. */
+  const handleRoundDue = useCallback(() => {
+    void refreshArenas(true);
+  }, [refreshArenas]);
 
   // Тихое обновление, пока приложение открыто: новые игроки в аренах и статусы платежей.
   useEffect(() => {
@@ -496,7 +501,8 @@ export default function App() {
           const open = prev.open
             .map((arena) => (arena.id === res.arena.id ? res.arena : arena))
             .filter((arena) => arena.status === 'waiting');
-          return { ...prev, open, can_create: open.length === 0 };
+          // На сервере одна общая арена: свои арены сейчас не создаются.
+          return { ...prev, open, can_create: false };
         });
         void refreshArenas(true);
         void refreshMe(true);
@@ -517,6 +523,15 @@ export default function App() {
     },
     [arenas],
   );
+
+  // Раунд завершён: пока колесо крутится, подтягиваем список — в нём уже следующий раунд.
+  useEffect(() => {
+    if (wheelArenaId === null || wheelArena?.id !== wheelArenaId) return;
+    if (wheelArena.status !== 'finished') return;
+    if (finishedWheelRef.current === wheelArena.id) return;
+    finishedWheelRef.current = wheelArena.id;
+    void refreshArenas(true);
+  }, [wheelArena, wheelArenaId, refreshArenas]);
 
   const closeWheel = useCallback(() => {
     setWheelArenaId(null);
@@ -547,7 +562,7 @@ export default function App() {
           data.arena,
           ...prev.recent.filter((arena) => arena.id !== data.arena.id),
         ].slice(0, 8);
-        return { ...prev, open, recent, can_create: open.length === 0 };
+        return { ...prev, open, recent, can_create: false };
       });
     } catch (error) {
       if (isUnauthorized(error)) {
@@ -597,43 +612,30 @@ export default function App() {
     void refreshMe(true);
   }, [refreshMe]);
 
-  const handleCreate = useCallback(
-    async (payload: CreateArenaPayload): Promise<CreateArenaResponse> => {
-      if (!token) {
-        throw new ApiError('Сессия ещё не готова. Попробуйте ещё раз.', 401, 'unauthorized');
+  // Кнопка «Забрать»/«Понятно» в итоге раунда: переходим в следующий раунд,
+  // если он уже загружен, иначе обновляем список и открываем его.
+  const handleWheelResultDone = useCallback(() => {
+    const finishedId = wheelArenaId;
+    const next = arenas?.open.find((arena) => arena.id !== finishedId) ?? null;
+    if (next) {
+      setWheelArena(next);
+      setWheelArenaId(next.id);
+      void refreshMe(true);
+      return;
+    }
+    void (async () => {
+      const board = await refreshArenas(true);
+      const fresh = board?.open.find((arena) => arena.id !== finishedId) ?? null;
+      if (fresh) {
+        setWheelArena(fresh);
+        setWheelArenaId(fresh.id);
+      } else {
+        setWheelArenaId(null);
+        setWheelArena(null);
       }
-      try {
-        const res = await api.createArena(token, payload);
-        setMe((prev) => (prev ? { ...prev, balance: res.balance } : prev));
-        setArenas((prev) => {
-          if (!prev) return prev;
-          const open = prev.open.some((arena) => arena.id === res.arena.id)
-            ? prev.open
-            : [...prev.open, res.arena];
-          return { ...prev, open, can_create: open.length === 0 };
-        });
-        void refreshArenas(true);
-        void refreshMe(true);
-        return res;
-      } catch (error) {
-        handleApiFailure(error);
-        throw error;
-      }
-    },
-    [token, handleApiFailure, refreshArenas, refreshMe],
-  );
-
-  const handleArenaCreated = useCallback(
-    (res: CreateArenaResponse) => {
-      setCreateOpen(false);
-      setTab('battles');
-      showToast(`Арена «${res.arena.title}» создана`, 'success');
-      // Создатель уже сделал первую ставку — сразу открываем экран колеса с отсчётом.
-      setWheelArena(res.arena);
-      setWheelArenaId(res.arena.id);
-    },
-    [showToast],
-  );
+      void refreshMe(true);
+    })();
+  }, [arenas, wheelArenaId, refreshArenas, refreshMe]);
 
   const openWallet = useCallback(() => setWalletOpen(true), []);
 
@@ -713,10 +715,12 @@ export default function App() {
         {tab === 'battles' && (
           <ArenasTab
             arenas={arenas}
+            roundSeconds={config.arena_round_seconds}
+            serverOffsetMs={serverOffsetMs}
             refreshing={arenasRefreshing}
             onRefresh={() => void refreshArenas(false)}
+            onRoundDue={handleRoundDue}
             onOpenArena={openWheel}
-            onOpenCreate={() => setCreateOpen(true)}
           />
         )}
 
@@ -780,30 +784,17 @@ export default function App() {
         />
       )}
 
-      {createOpen && (
-        <CreateArenaSheet
-          config={config}
-          balance={me.balance}
-          currency={currency}
-          rates={rates}
-          onClose={() => setCreateOpen(false)}
-          onCreate={handleCreate}
-          onCreated={handleArenaCreated}
-          onOpenWallet={() => {
-            setCreateOpen(false);
-            openWallet();
-          }}
-        />
-      )}
-
       {wheelArenaId !== null && wheelArena && wheelArena.id === wheelArenaId && (
         <ArenaWheelScreen
+          key={wheelArena.id}
           arena={wheelArena}
           balance={me.balance}
           currency={currency}
           rates={rates}
+          roundSeconds={config.arena_round_seconds}
           serverOffsetMs={serverOffsetMs}
           onClose={closeWheel}
+          onResultDone={handleWheelResultDone}
           onJoin={handleWheelJoin}
           onOpenWallet={openWallet}
           onRefreshArenas={handleWheelRefresh}

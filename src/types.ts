@@ -14,8 +14,11 @@ export type AppConfig = {
   max_deposit: string;
   min_arena_stake: string;
   max_arena_min_stake: string;
+  /** Максимум участников в общей арене (30). */
   max_players: number;
   min_players: number;
+  /** Длительность раунда в секундах: новый раунд стартует каждые N секунд. */
+  arena_round_seconds: number;
   stake_multiplier: number;
   max_stake: string;
   display_rates: DisplayRates;
@@ -84,7 +87,7 @@ export type Arena = {
   is_seed: boolean;
   created_by_me: boolean;
   created_at: string;
-  /** Конец обратного отсчёта до розыгрыша; null — ставок ещё нет. */
+  /** Ближайшая граница расписания (кратна длительности раунда): время розыгрыша банка. */
   starts_at: string | null;
   finished_at: string | null;
 };

@@ -19,11 +19,10 @@ from .deps import get_crypto, get_db, get_settings
 from .errors import AppError
 from .game import (
     create_arena,
+    ensure_single_round_arena,
     get_arena_view,
     join_arena,
     list_arenas,
-    schedule_legacy_arenas,
-    seed_initial_arenas,
 )
 from .models import Arena, LedgerEntry, User
 from .schemas import (
@@ -51,8 +50,9 @@ def public_config(settings: Settings) -> dict:
         "max_deposit": f"{settings.max_deposit_usdt:.2f}",
         "min_arena_stake": f"{settings.min_arena_stake_usdt:.2f}",
         "max_arena_min_stake": f"{settings.max_arena_min_stake_usdt:.2f}",
-        "max_players": settings.max_players,
+        "max_players": settings.arena_slots,
         "min_players": 2,
+        "arena_round_seconds": settings.arena_round_seconds,
         "stake_multiplier": settings.stake_multiplier,
         "max_stake": f"{settings.max_stake_usdt:.2f}",
         "display_rates": {
@@ -79,8 +79,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     with SessionLocal() as db:
-        seed_initial_arenas(db, settings)
-        schedule_legacy_arenas(db, settings)
+        # Ровно одна общая арена на 30 мест с фиксированными раундами каждые 30 секунд.
+        ensure_single_round_arena(db, settings)
 
     crypto = CryptoPayClient(
         settings.crypto_pay_token,

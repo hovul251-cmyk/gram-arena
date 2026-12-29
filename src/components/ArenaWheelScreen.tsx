@@ -26,14 +26,18 @@ import type {
 } from '../types';
 import { Avatar } from './Avatar';
 
+// 10 цветов по кругу: соседние сегменты (даже при 30 игроках) всегда различимы.
 const SEGMENT_COLORS = [
   '#ff3d81',
   '#ff8a3d',
-  '#9b5cf6',
-  '#2f8cff',
+  '#eab308',
   '#22c55e',
   '#14b8a6',
-  '#eab308',
+  '#2f8cff',
+  '#6366f1',
+  '#9b5cf6',
+  '#ec4899',
+  '#84cc16',
 ];
 const EMPTY_WHEEL_COLORS = ['#1c2a3a', '#243649', '#1c2a3a', '#243649', '#1c2a3a', '#243649'];
 const SPIN_MS = 6500;
@@ -57,14 +61,30 @@ type ArenaWheelScreenProps = {
   balance: string;
   currency: Currency;
   rates: DisplayRates;
+  /** Длительность раунда в секундах (для подсказок «раунды каждые N секунд»). */
+  roundSeconds: number;
   /** Смещение часов клиента относительно сервера (мс), чтобы отсчёт не зависел от часов телефона. */
   serverOffsetMs: number;
   onClose: () => void;
+  /** Игрок закрыл итог раунда — переходим к следующему раунду (или закрываем экран). */
+  onResultDone: () => void;
   onJoin: (arenaId: number, stake: string) => Promise<JoinArenaResponse>;
   onOpenWallet: () => void;
   onRefreshArenas: () => void;
   onRefreshMe: () => void;
 };
+
+/**
+ * Чем меньше сегмент, тем меньше аватар на кольце — так игроки помещаются
+ * на окружности без наложения. Для узких сегментов (< 14°, например при 30 равных
+ * ставках) аватар не рисуем: остаётся цветной сектор, а имя и шанс есть в списке ниже.
+ */
+function avatarSizeClass(segmentSize: number): string | null {
+  if (segmentSize >= 32) return '';
+  if (segmentSize >= 22) return 'is-sm';
+  if (segmentSize >= 14) return 'is-xs';
+  return null;
+}
 
 function buildSegments(arena: Arena): Segment[] {
   const count = arena.participants.length;
@@ -129,8 +149,10 @@ export function ArenaWheelScreen({
   balance,
   currency,
   rates,
+  roundSeconds,
   serverOffsetMs,
   onClose,
+  onResultDone,
   onJoin,
   onOpenWallet,
   onRefreshArenas,
@@ -369,8 +391,7 @@ export function ArenaWheelScreen({
           <div className="wheel-heading-text">
             <h2>{arena.title}</h2>
             <div className="arena-tags">
-              {arena.is_seed && <span className="tag">Стартовая</span>}
-              {arena.created_by_me && <span className="tag tag-own">Ваша</span>}
+              <span className="tag">Раунд {roundSeconds} сек</span>
               {meParticipant && !isFinished && <span className="tag tag-live">Вы в игре</span>}
             </div>
           </div>
@@ -437,6 +458,8 @@ export function ArenaWheelScreen({
 
             {segments.map((segment) => {
               if (!segment.participant) return null;
+              const sizeClass = avatarSizeClass(segment.size);
+              if (sizeClass === null) return null;
               const mid = segment.start + segment.size / 2;
               const radians = (mid * Math.PI) / 180;
               const left = 50 + AVATAR_RADIUS_PCT * Math.sin(radians);
@@ -444,7 +467,7 @@ export function ArenaWheelScreen({
               return (
                 <span
                   key={segment.index}
-                  className={`wheel-avatar ${segment.participant.is_me ? 'is-me' : ''}`}
+                  className={`wheel-avatar ${sizeClass} ${segment.participant.is_me ? 'is-me' : ''}`}
                   style={{
                     left: `${left}%`,
                     top: `${top}%`,
@@ -484,10 +507,8 @@ export function ArenaWheelScreen({
               </>
             ) : (
               <>
-                <b className="wheel-hub-wait">
-                  {arena.players_count === 0 ? 'Ждём ставок' : 'Ждём игроков'}
-                </b>
-                <span>{arena.players_count === 0 ? 'Сделайте первую' : 'Ставка запустит отсчёт'}</span>
+                <b className="wheel-hub-wait">Ждём раунд</b>
+                <span>Начало по таймеру</span>
               </>
             )}
           </div>
@@ -519,7 +540,8 @@ export function ArenaWheelScreen({
           </ul>
         ) : (
           <p className="wheel-empty-hint">
-            Ставок пока нет. Сделайте первую — и запустится обратный отсчёт до розыгрыша.
+            Ставок пока нет. Сделайте первую до конца отсчёта — когда таймер дойдёт до нуля,
+            колесо выберет победителя. Если в раунде останется один игрок, ставка вернётся.
           </p>
         )}
 
@@ -527,7 +549,8 @@ export function ArenaWheelScreen({
           <div className="wheel-notice" role="status">
             <b>Ставка возвращена на баланс</b>
             <span>
-              Соперников не нашлось, поэтому арена снова открыта. Можно сделать новую ставку.
+              В этом раунде вы остались единственным игроком — ставка вернулась. Следующий раунд
+              уже идёт, можно поставить снова.
             </span>
           </div>
         )}
@@ -550,16 +573,17 @@ export function ArenaWheelScreen({
               <b>{meParticipant.chance.toFixed(1)}%</b>
             </div>
             <p className="wheel-joined-note">
-              {isFull && hasCountdown
-                ? `Все игроки в сборе — игра начнётся через ${countdown ?? 0} сек.`
-                : hasCountdown
-                  ? 'Идёт обратный отсчёт. Он перезапустится, если кто-то ещё сделает ставку.'
-                  : 'Ждём соперников.'}
+              {isFull
+                ? `Все ${arena.max_players} мест заняты — ждём начала раунда.`
+                : 'Ставки принимаются до конца отсчёта. Когда таймер дойдёт до нуля, колесо выберет победителя.'}
             </p>
           </div>
         ) : isFull ? (
           <div className="wheel-panel wheel-status-panel">
-            <span>Арена заполнена. Игра начнётся, когда отсчёт дойдёт до нуля.</span>
+            <span>
+              Арена заполнена: {arena.players_count} из {arena.max_players}. Следующий раунд
+              откроется сразу после розыгрыша.
+            </span>
           </div>
         ) : (
           <form className="wheel-panel wheel-bet" onSubmit={submitBet} noValidate>
@@ -637,8 +661,9 @@ export function ArenaWheelScreen({
                 : `Сделать ставку${stakeCents !== null && validationError === null ? ` · ${centsToUsdt(stakeCents)} USDT` : ''}`}
             </button>
             <p className="wheel-bet-hint">
-              Первая ставка запускает отсчёт. Когда он закончится, колесо выберет победителя —
-              он заберёт весь банк. Если соперников нет, ставка вернётся.
+              Раунды идут каждые {roundSeconds} сек. Когда отсчёт дойдёт до нуля, колесо выберет
+              победителя — он заберёт весь банк. Если вы останетесь единственным игроком,
+              ставка вернётся.
             </p>
           </form>
         )}
@@ -675,8 +700,8 @@ export function ArenaWheelScreen({
               <>
                 <p className="dialog-text">
                   Колесо остановилось на <b>{winner.name}</b>
-                  {winner.stake ? ` (ставка ${winner.stake} USDT)` : ''} — он забирает банк арены
-                  «{arena.title}».
+                  {winner.stake ? ` (ставка ${winner.stake} USDT)` : ''} — банк арены
+                  «{arena.title}» достаётся победителю.
                 </p>
                 <div className="dialog-amount">{arena.prize_pool} USDT</div>
                 <p className="dialog-sub">
@@ -701,7 +726,7 @@ export function ArenaWheelScreen({
               ))}
             </ul>
 
-            <button type="button" className="btn btn-primary btn-block" onClick={onClose}>
+            <button type="button" className="btn btn-primary btn-block" onClick={onResultDone}>
               {winner.is_me ? 'Забрать' : 'Понятно'}
             </button>
           </div>
