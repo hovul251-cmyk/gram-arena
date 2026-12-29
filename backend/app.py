@@ -1,0 +1,247 @@
+from __future__ import annotations
+
+from fastapi import Depends, FastAPI, Header, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .auth import (
+    create_guest_user,
+    get_current_user,
+    get_optional_user,
+    login_telegram_user,
+)
+from .config import Settings, ensure_sqlite_dir
+from .crypto_pay import CryptoPayClient
+from .db import Base, build_engine, make_session_factory
+from .deps import get_crypto, get_db, get_settings
+from .errors import AppError
+from .game import create_arena, join_arena, list_arenas, seed_initial_arenas
+from .models import LedgerEntry, User
+from .schemas import (
+    CreateArenaRequest,
+    DepositRequest,
+    GuestAuthRequest,
+    JoinArenaRequest,
+    TelegramAuthRequest,
+)
+from .serializers import (
+    balance_text,
+    serialize_transaction,
+    serialize_user,
+)
+from .wallet import check_deposit, create_deposit, reconcile_user_invoices
+
+
+def public_config(settings: Settings) -> dict:
+    return {
+        "asset": settings.crypto_asset,
+        "payments_enabled": settings.crypto_enabled,
+        "withdrawals_enabled": False,
+        "telegram_auth_enabled": bool(settings.bot_token),
+        "min_deposit": f"{settings.min_deposit_usdt:.2f}",
+        "max_deposit": f"{settings.max_deposit_usdt:.2f}",
+        "min_arena_stake": f"{settings.min_arena_stake_usdt:.2f}",
+        "max_arena_min_stake": f"{settings.max_arena_min_stake_usdt:.2f}",
+        "max_players": settings.max_players,
+        "min_players": 2,
+        "stake_multiplier": settings.stake_multiplier,
+        "max_stake": f"{settings.max_stake_usdt:.2f}",
+        "display_rates": {
+            "RUB": float(settings.display_rub_rate),
+            "STARS": float(settings.display_stars_rate),
+        },
+    }
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or Settings.from_env()
+    ensure_sqlite_dir(settings.database_url)
+
+    engine = build_engine(settings.database_url)
+    SessionLocal = make_session_factory(engine)
+    Base.metadata.create_all(engine)
+
+    with SessionLocal() as db:
+        seed_initial_arenas(db, settings)
+
+    crypto = CryptoPayClient(
+        settings.crypto_pay_token,
+        settings.crypto_pay_api_url,
+    )
+
+    app = FastAPI(
+        title="Arena API",
+        version="1.0.0",
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+    )
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.SessionLocal = SessionLocal
+    app.state.crypto = crypto
+
+    origins = settings.origins
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins,
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.exception_handler(AppError)
+    async def _app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"code": exc.code, "message": exc.message}},
+        )
+
+    @app.get("/api/health")
+    def health(settings_: Settings = Depends(get_settings)) -> dict:
+        return {
+            "ok": True,
+            "payments_enabled": settings_.crypto_enabled,
+            "telegram_auth_enabled": bool(settings_.bot_token),
+            "asset": settings_.crypto_asset,
+        }
+
+    @app.get("/api/config")
+    def config(settings_: Settings = Depends(get_settings)) -> dict:
+        return public_config(settings_)
+
+    @app.post("/api/auth/guest")
+    def auth_guest(
+        payload: GuestAuthRequest,
+        db: Session = Depends(get_db),
+    ) -> dict:
+        user, token = create_guest_user(db, payload.model_dump())
+        return {
+            "token": token,
+            "user": serialize_user(user),
+            "balance": balance_text(user),
+        }
+
+    @app.post("/api/auth/telegram")
+    def auth_telegram(
+        payload: TelegramAuthRequest,
+        authorization: str | None = Header(default=None),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+    ) -> dict:
+        current_user = get_optional_user(authorization, db)
+        user, token = login_telegram_user(
+            db,
+            init_data=payload.init_data,
+            bot_token=settings_.bot_token,
+            max_age_seconds=settings_.init_data_max_age_seconds,
+            current_user=current_user,
+        )
+        return {
+            "token": token,
+            "user": serialize_user(user),
+            "balance": balance_text(user),
+        }
+
+    @app.get("/api/me")
+    def me(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+        crypto: CryptoPayClient = Depends(get_crypto),
+    ) -> dict:
+        reconcile_user_invoices(db, settings_, crypto, user)
+        db.refresh(user)
+
+        entries = db.scalars(
+            select(LedgerEntry)
+            .where(LedgerEntry.user_id == user.id)
+            .order_by(LedgerEntry.id.desc())
+            .limit(40)
+        ).all()
+
+        return {
+            "user": serialize_user(user),
+            "balance": balance_text(user),
+            "payments_enabled": crypto.enabled,
+            "asset": settings_.crypto_asset,
+            "transactions": [serialize_transaction(entry) for entry in entries],
+        }
+
+    @app.get("/api/arenas")
+    def arenas(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+    ) -> dict:
+        return list_arenas(db, settings_, user)
+
+    @app.post("/api/arenas")
+    def arena_create(
+        payload: CreateArenaRequest,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+    ) -> dict:
+        return create_arena(
+            db,
+            settings_,
+            user,
+            title=payload.title,
+            min_stake=payload.min_stake,
+            max_players=payload.max_players,
+            stake=payload.stake,
+        )
+
+    @app.post("/api/arenas/{arena_id}/join")
+    def arena_join(
+        arena_id: int,
+        payload: JoinArenaRequest,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+    ) -> dict:
+        return join_arena(
+            db,
+            settings_,
+            user,
+            arena_id=arena_id,
+            stake=payload.stake,
+        )
+
+    @app.post("/api/wallet/deposit")
+    def wallet_deposit(
+        payload: DepositRequest,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+        crypto: CryptoPayClient = Depends(get_crypto),
+    ) -> dict:
+        return create_deposit(db, settings_, crypto, user, payload.amount)
+
+    @app.post("/api/wallet/deposit/{invoice_id}/check")
+    def wallet_deposit_check(
+        invoice_id: str,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+        crypto: CryptoPayClient = Depends(get_crypto),
+    ) -> dict:
+        result = check_deposit(db, settings_, crypto, user, invoice_id)
+        return {
+            "invoice": result["invoice"],
+            "balance": result["balance"],
+        }
+
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    runtime_settings: Settings = app.state.settings
+    uvicorn.run(app, host=runtime_settings.host, port=runtime_settings.port)

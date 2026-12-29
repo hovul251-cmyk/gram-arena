@@ -1,30 +1,58 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
   Boxes,
-  ChevronRight,
-  History,
-  Lock,
-  ShieldCheck,
+  RefreshCw,
+  ServerOff,
   Swords,
   UserRound,
   Wallet,
-  X,
+  WifiOff,
 } from 'lucide-react';
-import { initTelegram, type TelegramUser } from './telegram';
+import {
+  ApiError,
+  api,
+  errorMessage,
+  loadRuntimeConfig,
+  hasApiBaseUrl,
+} from './api';
+import { formatMoney } from './format';
+import { initTelegram } from './telegram';
+import type {
+  AppConfig,
+  ArenasResponse,
+  CreateArenaPayload,
+  CreateArenaResponse,
+  Currency,
+  GuestProfile,
+  Invoice,
+  JoinArenaResponse,
+  MeResponse,
+} from './types';
+import { ArenasTab } from './components/ArenasTab';
+import { CasesTab } from './components/CasesTab';
+import { CreateArenaSheet } from './components/CreateArenaSheet';
+import { ProfileTab } from './components/ProfileTab';
+import { ResultDialog } from './components/ResultDialog';
+import { WalletSheet } from './components/WalletSheet';
 
 type Tab = 'battles' | 'cases' | 'profile';
-type Currency = 'USDT' | 'RUB' | 'STARS';
+type Phase = 'loading' | 'no-backend' | 'error' | 'ready';
+type ToastKind = 'info' | 'success' | 'error';
+type Toast = { id: number; text: string; kind: ToastKind };
 
+type BootResult =
+  | { kind: 'no-backend' }
+  | { kind: 'error'; message: string }
+  | {
+      kind: 'ready';
+      config: AppConfig;
+      token: string;
+      me: MeResponse;
+      arenas: ArenasResponse;
+    };
+
+const TOKEN_KEY = 'arena:auth-token';
 const CURRENCY_KEY = 'arena:display-currency';
-const BALANCE_USDT = 0;
-
-// Ориентировочные курсы только для отображения. Реальные расчёты идут в USDT.
-const DISPLAY_RATES: Record<Exclude<Currency, 'USDT'>, number> = {
-  RUB: 92, // ₽ за 1 USDT
-  STARS: 100, // Stars за 1 USDT
-};
 
 const TAB_SUBTITLE: Record<Tab, string> = {
   battles: 'PvP-батлы',
@@ -32,45 +60,504 @@ const TAB_SUBTITLE: Record<Tab, string> = {
   profile: 'Профиль',
 };
 
-const CURRENCIES: { id: Currency; label: string }[] = [
-  { id: 'USDT', label: 'USDT' },
-  { id: 'RUB', label: '₽ Рубли' },
-  { id: 'STARS', label: '★ Stars' },
-];
+function readStoredToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
 
-function formatBalance(usdt: number, currency: Currency): string {
-  if (currency === 'USDT') return `${usdt.toFixed(2)} USDT`;
-  if (currency === 'RUB') return `${Math.round(usdt * DISPLAY_RATES.RUB)} ₽`;
-  return `${Math.round(usdt * DISPLAY_RATES.STARS)} ⭐`;
+function writeStoredToken(token: string): void {
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    // Приватный режим: сессия проживёт до закрытия вкладки.
+  }
+}
+
+function removeStoredToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+function readStoredCurrency(): Currency {
+  try {
+    const saved = localStorage.getItem(CURRENCY_KEY);
+    if (saved === 'USDT' || saved === 'RUB' || saved === 'STARS') return saved;
+  } catch {
+    // ignore
+  }
+  return 'USDT';
+}
+
+function isUnauthorized(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
+/** Однократное подключение: конфиг → сессия (гостевая или Telegram) → профиль и арены. */
+async function doBoot(forceConfig: boolean): Promise<BootResult> {
+  const base = await loadRuntimeConfig(forceConfig);
+  if (!base && !hasApiBaseUrl()) {
+    return { kind: 'no-backend' };
+  }
+
+  try {
+    const cfg = await api.getConfig();
+    const tg = initTelegram();
+    const stored = readStoredToken();
+
+    let activeToken: string | null = null;
+    let meData: MeResponse | null = null;
+
+    if (stored) {
+      try {
+        meData = await api.getMe(stored);
+        activeToken = stored;
+      } catch (error) {
+        if (isUnauthorized(error)) removeStoredToken();
+        else throw error;
+      }
+    }
+
+    if (!activeToken && tg.initData && cfg.telegram_auth_enabled) {
+      try {
+        const res = await api.authTelegram(tg.initData, null);
+        activeToken = res.token;
+        writeStoredToken(activeToken);
+      } catch (error) {
+        if (!isUnauthorized(error)) throw error;
+        // initData просрочен или не прошёл проверку — продолжаем как гость.
+      }
+    }
+
+    if (!activeToken) {
+      const profile: GuestProfile = tg.user
+        ? {
+            first_name: tg.user.first_name,
+            last_name: tg.user.last_name ?? null,
+            username: tg.user.username ?? null,
+            photo_url: tg.user.photo_url ?? null,
+          }
+        : {};
+      const res = await api.authGuest(profile);
+      activeToken = res.token;
+      writeStoredToken(activeToken);
+    }
+
+    // Если бот уже настроен, привязываем гостевой аккаунт к Telegram без потери баланса.
+    if (meData && !meData.user.telegram_linked && tg.initData && cfg.telegram_auth_enabled) {
+      try {
+        const res = await api.authTelegram(tg.initData, activeToken);
+        activeToken = res.token;
+        writeStoredToken(activeToken);
+        meData = null;
+      } catch (error) {
+        if (!isUnauthorized(error)) throw error;
+      }
+    }
+
+    if (!activeToken) {
+      return { kind: 'error', message: 'Не удалось создать сессию. Попробуйте ещё раз.' };
+    }
+    const sessionToken: string = activeToken;
+
+    const [finalMe, finalArenas] = await Promise.all([
+      meData ?? api.getMe(sessionToken),
+      api.getArenas(sessionToken),
+    ]);
+
+    return {
+      kind: 'ready',
+      config: cfg,
+      token: sessionToken,
+      me: finalMe,
+      arenas: finalArenas,
+    };
+  } catch (error) {
+    return {
+      kind: 'error',
+      message: errorMessage(
+        error,
+        'Не удалось подключиться к серверу. Проверьте интернет и попробуйте ещё раз.',
+      ),
+    };
+  }
+}
+
+// StrictMode в dev запускает эффекты дважды: общий promise не даёт создать двух гостей.
+let bootPromise: Promise<BootResult> | null = null;
+
+function performBoot(forceConfig: boolean): Promise<BootResult> {
+  if (!bootPromise) {
+    bootPromise = doBoot(forceConfig).finally(() => {
+      bootPromise = null;
+    });
+  }
+  return bootPromise;
+}
+
+function SplashScreen() {
+  return (
+    <div className="app-shell boot-shell">
+      <div className="boot-screen">
+        <div className="brand-mark brand-mark-lg" aria-hidden="true">
+          <Swords size={26} strokeWidth={2.3} />
+        </div>
+        <h1>Arena</h1>
+        <p>Загружаем арены…</p>
+        <span className="spinner spinner-lg" aria-hidden="true" />
+      </div>
+    </div>
+  );
+}
+
+function BootScreen({
+  icon,
+  title,
+  text,
+  actionLabel,
+  onAction,
+}: {
+  icon: ReactNode;
+  title: string;
+  text: string;
+  actionLabel: string;
+  onAction: () => void;
+}) {
+  return (
+    <div className="app-shell boot-shell">
+      <div className="boot-screen">
+        <div className="boot-icon" aria-hidden="true">
+          {icon}
+        </div>
+        <h1>{title}</h1>
+        <p>{text}</p>
+        <button type="button" className="btn btn-secondary" onClick={onAction}>
+          <RefreshCw size={16} />
+          {actionLabel}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('battles');
-  const [currency, setCurrency] = useState<Currency>('USDT');
-  const [user, setUser] = useState<TelegramUser | null>(null);
-  const [avatarFailed, setAvatarFailed] = useState(false);
-  const [walletOpen, setWalletOpen] = useState(false);
+  const [phase, setPhase] = useState<Phase>('loading');
+  const [bootNonce, setBootNonce] = useState(0);
+  const [bootError, setBootError] = useState<string | null>(null);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(CURRENCY_KEY);
-      if (saved === 'USDT' || saved === 'RUB' || saved === 'STARS') {
-        setCurrency(saved);
-      }
-    } catch {
-      // localStorage может быть недоступен в приватном режиме.
-    }
-    setUser(initTelegram());
+  const [config, setConfig] = useState<AppConfig | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const [arenas, setArenas] = useState<ArenasResponse | null>(null);
+
+  const [tab, setTab] = useState<Tab>('battles');
+  const [currency, setCurrency] = useState<Currency>(() => readStoredCurrency());
+
+  const [walletOpen, setWalletOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [result, setResult] = useState<JoinArenaResponse | null>(null);
+  const [invoice, setInvoiceState] = useState<Invoice | null>(null);
+  const invoiceRef = useRef<Invoice | null>(null);
+
+  const [arenasRefreshing, setArenasRefreshing] = useState(false);
+  const [meRefreshing, setMeRefreshing] = useState(false);
+
+  const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string, kind: ToastKind = 'info') => {
+    setToast({ id: Date.now(), text, kind });
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimer.current = null;
+    }, 3800);
   }, []);
 
+  useEffect(
+    () => () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    },
+    [],
+  );
+
+  const updateInvoice = useCallback((next: Invoice | null) => {
+    invoiceRef.current = next;
+    setInvoiceState(next);
+  }, []);
+
+  const handleAuthExpired = useCallback(() => {
+    removeStoredToken();
+    setToken(null);
+    setBootNonce((value) => value + 1);
+  }, []);
+
+  const handleApiFailure = useCallback(
+    (error: unknown) => {
+      if (isUnauthorized(error)) handleAuthExpired();
+    },
+    [handleAuthExpired],
+  );
+
+  // Первичная загрузка и переподключение при истёкшей сессии.
   useEffect(() => {
-    if (!walletOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setWalletOpen(false);
+    let cancelled = false;
+    setPhase((prev) => (prev === 'ready' ? 'ready' : 'loading'));
+    setBootError(null);
+
+    void performBoot(bootNonce > 0).then((bootResult) => {
+      if (cancelled) return;
+      if (bootResult.kind === 'no-backend') {
+        setPhase('no-backend');
+        return;
+      }
+      if (bootResult.kind === 'error') {
+        setBootError(bootResult.message);
+        setPhase('error');
+        return;
+      }
+      setConfig(bootResult.config);
+      setToken(bootResult.token);
+      setMe(bootResult.me);
+      setArenas(bootResult.arenas);
+      invoiceRef.current = null;
+      setInvoiceState(null);
+      setPhase('ready');
+    });
+
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [walletOpen]);
+  }, [bootNonce]);
+
+  const refreshMe = useCallback(
+    async (silent = true): Promise<void> => {
+      if (!token) return;
+      if (!silent) setMeRefreshing(true);
+      try {
+        const data = await api.getMe(token);
+        setMe(data);
+      } catch (error) {
+        if (isUnauthorized(error)) {
+          handleAuthExpired();
+          return;
+        }
+        if (!silent) showToast(errorMessage(error), 'error');
+      } finally {
+        if (!silent) setMeRefreshing(false);
+      }
+    },
+    [token, handleAuthExpired, showToast],
+  );
+
+  const refreshArenas = useCallback(
+    async (silent = true): Promise<void> => {
+      if (!token) return;
+      if (!silent) setArenasRefreshing(true);
+      try {
+        const data = await api.getArenas(token);
+        setArenas(data);
+      } catch (error) {
+        if (isUnauthorized(error)) {
+          handleAuthExpired();
+          return;
+        }
+        if (!silent) showToast(errorMessage(error), 'error');
+      } finally {
+        if (!silent) setArenasRefreshing(false);
+      }
+    },
+    [token, handleAuthExpired, showToast],
+  );
+
+  // Тихое обновление, пока приложение открыто: новые игроки в аренах и статусы платежей.
+  useEffect(() => {
+    if (phase !== 'ready' || !token) return;
+
+    const refreshVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      void refreshArenas(true);
+      void refreshMe(true);
+    };
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshArenas(true);
+    }, 8000);
+
+    window.addEventListener('focus', refreshVisible);
+    document.addEventListener('visibilitychange', refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshVisible);
+      document.removeEventListener('visibilitychange', refreshVisible);
+    };
+  }, [phase, token, refreshArenas, refreshMe]);
+
+  const applyInvoiceResult = useCallback(
+    (updated: Invoice, balance: string) => {
+      const current = invoiceRef.current;
+      if (!current || current.id !== updated.id) return;
+      invoiceRef.current = updated;
+      setInvoiceState(updated);
+      // balance из ответа check — всегда актуальный баланс с сервера
+      // (в том числе если зачислился ранее выставленный счёт).
+      setMe((prev) => (prev ? { ...prev, balance } : prev));
+      if (updated.credited) {
+        showToast(`Баланс пополнен на ${updated.amount} USDT`, 'success');
+        void refreshMe(true);
+      }
+    },
+    [refreshMe, showToast],
+  );
+
+  const checkInvoice = useCallback(
+    async (invoiceId: string): Promise<void> => {
+      if (!token) return;
+      try {
+        const res = await api.checkDeposit(token, invoiceId);
+        applyInvoiceResult(res.invoice, res.balance);
+      } catch (error) {
+        handleApiFailure(error);
+        throw error;
+      }
+    },
+    [token, applyInvoiceResult, handleApiFailure],
+  );
+
+  // Опрос активного счёта: раз в 3 секунды, пока приложение на экране, и сразу при возврате.
+  useEffect(() => {
+    if (!token || !invoice || invoice.status !== 'active' || invoice.credited) return;
+    const invoiceId = invoice.id;
+    let stopped = false;
+
+    const tick = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const res = await api.checkDeposit(token, invoiceId);
+        if (stopped) return;
+        applyInvoiceResult(res.invoice, res.balance);
+      } catch (error) {
+        if (!stopped) handleApiFailure(error);
+      }
+    };
+
+    const timer = window.setInterval(() => void tick(), 3000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [token, invoice, applyInvoiceResult, handleApiFailure]);
+
+  const createDeposit = useCallback(
+    async (amount: string): Promise<void> => {
+      if (!token) {
+        throw new ApiError('Сессия ещё не готова. Попробуйте ещё раз.', 401, 'unauthorized');
+      }
+      try {
+        const res = await api.createDeposit(token, amount);
+        invoiceRef.current = res.invoice;
+        setInvoiceState(res.invoice);
+        setMe((prev) => (prev ? { ...prev, balance: res.balance } : prev));
+      } catch (error) {
+        handleApiFailure(error);
+        throw error;
+      }
+    },
+    [token, handleApiFailure],
+  );
+
+  const handleJoin = useCallback(
+    async (arenaId: number, stake: string): Promise<JoinArenaResponse> => {
+      if (!token) {
+        throw new ApiError('Сессия ещё не готова. Попробуйте ещё раз.', 401, 'unauthorized');
+      }
+      try {
+        const res = await api.joinArena(token, arenaId, stake);
+        setMe((prev) => (prev ? { ...prev, balance: res.balance } : prev));
+        setArenas((prev) => {
+          if (!prev) return prev;
+          const open = prev.open
+            .map((arena) => (arena.id === res.arena.id ? res.arena : arena))
+            .filter((arena) => arena.status === 'waiting');
+          const recent = res.just_finished
+            ? [res.arena, ...prev.recent.filter((arena) => arena.id !== res.arena.id)].slice(0, 8)
+            : prev.recent;
+          return { ...prev, open, recent, can_create: open.length === 0 };
+        });
+        void refreshArenas(true);
+        void refreshMe(true);
+        return res;
+      } catch (error) {
+        handleApiFailure(error);
+        throw error;
+      }
+    },
+    [token, handleApiFailure, refreshArenas, refreshMe],
+  );
+
+  const handleJoined = useCallback(
+    (res: JoinArenaResponse) => {
+      if (res.just_finished) {
+        setResult(res);
+      } else {
+        showToast(`Вы вошли в арену «${res.arena.title}»`, 'success');
+      }
+    },
+    [showToast],
+  );
+
+  const handleCreate = useCallback(
+    async (payload: CreateArenaPayload): Promise<CreateArenaResponse> => {
+      if (!token) {
+        throw new ApiError('Сессия ещё не готова. Попробуйте ещё раз.', 401, 'unauthorized');
+      }
+      try {
+        const res = await api.createArena(token, payload);
+        setMe((prev) => (prev ? { ...prev, balance: res.balance } : prev));
+        setArenas((prev) => {
+          if (!prev) return prev;
+          const open = prev.open.some((arena) => arena.id === res.arena.id)
+            ? prev.open
+            : [...prev.open, res.arena];
+          return { ...prev, open, can_create: open.length === 0 };
+        });
+        void refreshArenas(true);
+        void refreshMe(true);
+        return res;
+      } catch (error) {
+        handleApiFailure(error);
+        throw error;
+      }
+    },
+    [token, handleApiFailure, refreshArenas, refreshMe],
+  );
+
+  const handleArenaCreated = useCallback(
+    (res: CreateArenaResponse) => {
+      setCreateOpen(false);
+      setTab('battles');
+      showToast(`Арена «${res.arena.title}» создана`, 'success');
+    },
+    [showToast],
+  );
+
+  const openWallet = useCallback(() => setWalletOpen(true), []);
+
+  const closeWallet = useCallback(() => {
+    setWalletOpen(false);
+    if (invoiceRef.current?.credited) updateInvoice(null);
+  }, [updateInvoice]);
 
   const changeCurrency = (next: Currency) => {
     setCurrency(next);
@@ -86,11 +573,35 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const fullName = user
-    ? [user.first_name, user.last_name].filter(Boolean).join(' ')
-    : 'Гость';
-  const initials = (fullName.trim().charAt(0) || '?').toUpperCase();
-  const showAvatarPhoto = Boolean(user?.photo_url) && !avatarFailed;
+  if (phase === 'loading') {
+    return <SplashScreen />;
+  }
+
+  if (phase === 'no-backend') {
+    return (
+      <BootScreen
+        icon={<ServerOff size={30} />}
+        title="Сервер ещё не подключён"
+        text="Игровой сервер и база данных пока не настроены, поэтому арены и пополнения недоступны. Мы не показываем ненастоящие данные — всё появится сразу после запуска сервера."
+        actionLabel="Проверить снова"
+        onAction={() => setBootNonce((value) => value + 1)}
+      />
+    );
+  }
+
+  if (phase === 'error' || !config || !token || !me || !arenas) {
+    return (
+      <BootScreen
+        icon={<WifiOff size={30} />}
+        title="Не удалось подключиться"
+        text={bootError ?? 'Сервер не ответил. Проверьте интернет и попробуйте ещё раз.'}
+        actionLabel="Повторить"
+        onAction={() => setBootNonce((value) => value + 1)}
+      />
+    );
+  }
+
+  const rates = config.display_rates;
 
   return (
     <div className="app-shell">
@@ -107,221 +618,43 @@ export default function App() {
         <button
           type="button"
           className="balance-chip"
-          onClick={() => setWalletOpen(true)}
-          aria-label="Открыть кошелёк"
+          onClick={openWallet}
+          aria-label={`Открыть кошелёк, баланс ${formatMoney(me.balance, currency, rates)}`}
         >
           <Wallet size={15} />
-          <span>{formatBalance(BALANCE_USDT, currency)}</span>
+          <span>{formatMoney(me.balance, currency, rates)}</span>
         </button>
       </header>
 
       <main className="content">
         {tab === 'battles' && (
-          <>
-            <div className="page-head">
-              <div>
-                <span className="eyebrow">PVP</span>
-                <h2>Батлы</h2>
-              </div>
-              <span className="count-badge">0 активных</span>
-            </div>
-
-            <div className="card info-card">
-              <div className="info-icon" aria-hidden="true">
-                <Swords size={20} />
-              </div>
-              <div>
-                <h3>Как работает батл</h3>
-                <p>
-                  Игроки объединяют ставки в общий банк. Чем больше ваша ставка,
-                  тем выше шанс забрать банк после случайного розыгрыша.
-                </p>
-              </div>
-            </div>
-
-            <div className="card steps-card">
-              <div className="step">
-                <span className="step-num">1</span>
-                <div>
-                  <b>Ставка</b>
-                  <span>Каждый участник вносит свою сумму в USDT.</span>
-                </div>
-              </div>
-              <div className="step">
-                <span className="step-num">2</span>
-                <div>
-                  <b>Общий банк</b>
-                  <span>Ставки складываются в один призовой банк.</span>
-                </div>
-              </div>
-              <div className="step">
-                <span className="step-num">3</span>
-                <div>
-                  <b>Розыгрыш</b>
-                  <span>Случайный исход определяет победителя. Шанс зависит от доли ставки.</span>
-                </div>
-              </div>
-              <div className="fair-line">
-                <ShieldCheck size={14} />
-                <span>Результаты и баланс должны считаться на сервере.</span>
-              </div>
-            </div>
-
-            <div className="empty-card">
-              <div className="empty-icon" aria-hidden="true">
-                <Swords size={24} />
-              </div>
-              <h3>Активных батлов нет</h3>
-              <p>
-                Открытые матчи появятся здесь после подключения игрового сервера
-                и базы данных.
-              </p>
-            </div>
-          </>
+          <ArenasTab
+            arenas={arenas}
+            balance={me.balance}
+            currency={currency}
+            rates={rates}
+            refreshing={arenasRefreshing}
+            onRefresh={() => void refreshArenas(false)}
+            onJoin={handleJoin}
+            onJoined={handleJoined}
+            onOpenCreate={() => setCreateOpen(true)}
+            onOpenWallet={openWallet}
+          />
         )}
 
-        {tab === 'cases' && (
-          <>
-            <div className="page-head">
-              <div>
-                <span className="eyebrow">НАГРАДЫ</span>
-                <h2>Кейсы</h2>
-              </div>
-              <span className="count-badge">0 кейсов</span>
-            </div>
-
-            <div className="card info-card">
-              <div className="info-icon info-icon-amber" aria-hidden="true">
-                <Boxes size={20} />
-              </div>
-              <div>
-                <h3>Случайный приз в USDT</h3>
-                <p>
-                  Открытие кейса спишет указанную стоимость и случайно выберет
-                  один из призов. Список призов и шансы задаёт сервер.
-                </p>
-              </div>
-            </div>
-
-            <div className="empty-card">
-              <div className="empty-icon" aria-hidden="true">
-                <Boxes size={24} />
-              </div>
-              <h3>Кейсы ещё не настроены</h3>
-              <p>
-                Коллекция кейсов, цены и шансы появятся после подключения базы
-                данных и серверной логики.
-              </p>
-            </div>
-          </>
-        )}
+        {tab === 'cases' && <CasesTab />}
 
         {tab === 'profile' && (
-          <>
-            <div className="page-head">
-              <div>
-                <span className="eyebrow">АККАУНТ</span>
-                <h2>Профиль</h2>
-              </div>
-            </div>
-
-            <section className="profile-card" aria-label="Профиль пользователя">
-              <div className="profile-cover" aria-hidden="true" />
-              <div className="profile-body">
-                <div className="avatar">
-                  {showAvatarPhoto && user?.photo_url ? (
-                    <img
-                      src={user.photo_url}
-                      alt=""
-                      onError={() => setAvatarFailed(true)}
-                    />
-                  ) : (
-                    <span>{initials}</span>
-                  )}
-                </div>
-                <div className="profile-meta">
-                  <h2>{fullName}</h2>
-                  <p>
-                    {user?.username
-                      ? `@${user.username}`
-                      : user
-                        ? `Telegram ID ${user.id}`
-                        : 'Сайт открыт вне Telegram'}
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            <section className="card balance-card" aria-label="Баланс">
-              <span className="balance-label">Баланс</span>
-              <div className="balance-value">{formatBalance(BALANCE_USDT, currency)}</div>
-              <div className="balance-usdt">Все расчёты проходят в USDT</div>
-
-              <div className="currency-block">
-                <div className="currency-title">
-                  <b>Валюта отображения</b>
-                  <span>только для ориентира</span>
-                </div>
-                <div className="segmented" role="group" aria-label="Валюта отображения">
-                  {CURRENCIES.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={currency === item.id ? 'active' : ''}
-                      aria-pressed={currency === item.id}
-                      onClick={() => changeCurrency(item.id)}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="hint">
-                  Рубли и Stars показываются по ориентировочному курсу. Переключение
-                  валюты не меняет баланс, ставки и выплаты — они остаются в USDT.
-                </p>
-              </div>
-            </section>
-
-            <div className="wallet-actions">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setWalletOpen(true)}
-              >
-                <ArrowDownToLine size={17} />
-                Пополнить
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setWalletOpen(true)}
-              >
-                <ArrowUpFromLine size={17} />
-                Вывести
-              </button>
-            </div>
-
-            <div className="pay-note">
-              <Lock size={14} />
-              <span>
-                Пополнение и вывод через Crypto Pay (USDT) станут доступны после
-                подключения серверной части.
-              </span>
-            </div>
-
-            <div className="section-title">
-              <h3>История операций</h3>
-            </div>
-            <div className="empty-row">
-              <div className="empty-row-icon" aria-hidden="true">
-                <History size={17} />
-              </div>
-              <div>
-                <b>Операций пока нет</b>
-                <span>Здесь появятся пополнения, выводы и игровые начисления.</span>
-              </div>
-            </div>
-          </>
+          <ProfileTab
+            me={me}
+            config={config}
+            currency={currency}
+            rates={rates}
+            refreshing={meRefreshing}
+            onChangeCurrency={changeCurrency}
+            onOpenWallet={openWallet}
+            onRefresh={() => void refreshMe(false)}
+          />
         )}
       </main>
 
@@ -356,73 +689,40 @@ export default function App() {
       </nav>
 
       {walletOpen && (
-        <div className="sheet-backdrop" onClick={() => setWalletOpen(false)}>
-          <div
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Кошелёк"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="sheet-handle" aria-hidden="true" />
-            <div className="sheet-head">
-              <h2>Кошелёк</h2>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setWalletOpen(false)}
-                aria-label="Закрыть"
-              >
-                <X size={18} />
-              </button>
-            </div>
+        <WalletSheet
+          config={config}
+          me={me}
+          currency={currency}
+          rates={rates}
+          invoice={invoice}
+          onInvoiceChange={updateInvoice}
+          onClose={closeWallet}
+          onDeposit={createDeposit}
+          onCheck={checkInvoice}
+        />
+      )}
 
-            <div className="sheet-balance">
-              <span>Баланс</span>
-              <b>{formatBalance(BALANCE_USDT, currency)}</b>
-              <small>Все операции проводятся в USDT</small>
-            </div>
+      {createOpen && (
+        <CreateArenaSheet
+          config={config}
+          balance={me.balance}
+          currency={currency}
+          rates={rates}
+          onClose={() => setCreateOpen(false)}
+          onCreate={handleCreate}
+          onCreated={handleArenaCreated}
+          onOpenWallet={() => {
+            setCreateOpen(false);
+            openWallet();
+          }}
+        />
+      )}
 
-            <div className="sheet-list">
-              <div className="sheet-row">
-                <div className="row-icon" aria-hidden="true">
-                  <ArrowDownToLine size={17} />
-                </div>
-                <div>
-                  <b>Пополнение</b>
-                  <span>Crypto Pay • USDT</span>
-                </div>
-                <span className="status-badge">Не подключено</span>
-              </div>
-              <div className="sheet-row">
-                <div className="row-icon" aria-hidden="true">
-                  <ArrowUpFromLine size={17} />
-                </div>
-                <div>
-                  <b>Вывод</b>
-                  <span>Crypto Pay • USDT</span>
-                </div>
-                <span className="status-badge">Не подключено</span>
-              </div>
-            </div>
+      {result && <ResultDialog result={result} onClose={() => setResult(null)} />}
 
-            <div className="sheet-note">
-              <Lock size={14} />
-              <p>
-                Платёжный модуль Crypto Pay ещё не подключён. Пополнения и выводы
-                недоступны: средства не списываются и не зачисляются.
-              </p>
-            </div>
-
-            <button
-              type="button"
-              className="btn btn-secondary btn-block"
-              onClick={() => setWalletOpen(false)}
-            >
-              Понятно
-              <ChevronRight size={16} />
-            </button>
-          </div>
+      {toast && (
+        <div key={toast.id} className={`toast toast-${toast.kind}`} role="status" aria-live="polite">
+          {toast.text}
         </div>
       )}
     </div>

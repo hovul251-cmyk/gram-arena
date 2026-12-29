@@ -1,0 +1,116 @@
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.request
+from typing import Any
+
+
+class CryptoPayError(Exception):
+    """Ошибка обращения к Crypto Pay API."""
+
+
+# Cloudflare перед pay.crypt.bot отклоняет стандартный User-Agent Python-urllib
+# (ошибка 1010), поэтому представляемся явно.
+USER_AGENT = "ArenaBackend/1.0 (+https://github.com/hovul251-cmyk/gram-arena)"
+
+
+class CryptoPayClient:
+    def __init__(
+        self,
+        token: str,
+        api_url: str = "https://pay.crypt.bot/api",
+        timeout: int = 20,
+        user_agent: str = USER_AGENT,
+    ):
+        self.token = token.strip()
+        self.api_url = api_url.rstrip("/")
+        self.timeout = timeout
+        self.user_agent = user_agent
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.token)
+
+    def _call(self, method: str, payload: dict[str, Any] | None = None) -> Any:
+        if not self.enabled:
+            raise CryptoPayError("Платёжный модуль не настроен")
+
+        data = json.dumps(payload or {}, ensure_ascii=False).encode("utf-8")
+        request = urllib.request.Request(
+            f"{self.api_url}/{method}",
+            data=data,
+            headers={
+                "Crypto-Pay-API-Token": self.token,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": self.user_agent,
+            },
+            method="POST",
+        )
+
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response:
+                body = response.read().decode("utf-8")
+        except urllib.error.HTTPError as exc:
+            raise CryptoPayError(f"Crypto Pay вернул HTTP {exc.code}") from exc
+        except Exception as exc:  # noqa: BLE001
+            raise CryptoPayError("Не удалось связаться с Crypto Pay") from exc
+
+        try:
+            parsed = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise CryptoPayError("Crypto Pay вернул некорректный ответ") from exc
+
+        if not isinstance(parsed, dict) or not parsed.get("ok"):
+            description = ""
+            if isinstance(parsed, dict):
+                description = str(parsed.get("error", "") or "")
+            raise CryptoPayError(description or "Crypto Pay отклонил запрос")
+
+        return parsed.get("result")
+
+    def create_invoice(
+        self,
+        *,
+        asset: str,
+        amount: str,
+        description: str,
+        payload: str,
+        expires_in: int,
+    ) -> dict[str, Any]:
+        result = self._call(
+            "createInvoice",
+            {
+                "asset": asset,
+                "amount": amount,
+                "description": description,
+                "payload": payload,
+                "expires_in": expires_in,
+                "allow_comments": False,
+                "allow_anonymous": False,
+            },
+        )
+        if not isinstance(result, dict):
+            raise CryptoPayError("Crypto Pay не вернул счёт")
+        return result
+
+    def delete_invoice(self, invoice_id: int) -> bool:
+        """Удаляет активный счёт. Оплаченный или уже закрытый счёт удалить нельзя."""
+        result = self._call("deleteInvoice", {"invoice_id": int(invoice_id)})
+        return bool(result)
+
+    def get_invoices(self, invoice_ids: list[int]) -> list[dict[str, Any]]:
+        if not invoice_ids:
+            return []
+        result = self._call(
+            "getInvoices",
+            {"invoice_ids": ",".join(str(item) for item in invoice_ids)},
+        )
+        if isinstance(result, dict):
+            items = result.get("items", [])
+        elif isinstance(result, list):
+            items = result
+        else:
+            items = []
+        return [item for item in items if isinstance(item, dict)]

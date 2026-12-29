@@ -1,6 +1,10 @@
 node_modules
 dist
 dist-ssr
+data
+*.db
+*.db-shm
+*.db-wal
 *.local
 .env
 .env.*
@@ -10,3 +14,10 @@ dist-ssr
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/

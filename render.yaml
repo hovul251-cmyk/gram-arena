@@ -1,0 +1,49 @@
+# Blueprint для Render (https://render.com/docs/blueprint-spec).
+# Бесплатный web-сервис засыпает после ~15 минут простоя и просыпается
+# при первом запросе (30-60 секунд). Для постоянного хранения нужен
+# внешний PostgreSQL (Neon, Supabase и т.п.) и переменная DATABASE_URL —
+# иначе SQLite-файл будет жить только до перезапуска/пересборки.
+services:
+  - type: web
+    name: arena-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: CRYPTOBOT_TOKEN
+        sync: false
+      - key: CRYPTOBOT_ASSET
+        value: USDT
+      - key: CRYPTOBOT_API_URL
+        value: https://pay.crypt.bot/api
+      - key: BOT_TOKEN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_ORIGINS
+        value: https://hovul251-cmyk.github.io
+      - key: INVOICE_TTL_SECONDS
+        value: "3600"
+      - key: MIN_DEPOSIT_USDT
+        value: "1"
+      - key: MAX_DEPOSIT_USDT
+        value: "10000"
+      - key: MIN_ARENA_STAKE_USDT
+        value: "1"
+      - key: MAX_ARENA_MIN_STAKE_USDT
+        value: "1000"
+      - key: STAKE_MULTIPLIER
+        value: "10"
+      - key: MAX_STAKE_USDT
+        value: "10000"
+      - key: MAX_ARENA_PLAYERS
+        value: "4"
+      - key: DISPLAY_RUB_RATE
+        value: "92"
+      - key: DISPLAY_STARS_RATE
+        value: "100"
+      - key: MAX_ACTIVE_INVOICES
+        value: "20"

@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except Exception:  # pragma: no cover - dotenv не обязателен в продакшене
+    pass
+
+MICRO = 1_000_000
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _env_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    try:
+        return int(value) if value not in (None, "") else default
+    except ValueError:
+        return default
+
+
+def _env_decimal(name: str, default: str) -> Decimal:
+    value = os.getenv(name)
+    try:
+        return Decimal(value) if value not in (None, "") else Decimal(default)
+    except Exception:
+        return Decimal(default)
+
+
+def usdt_to_micro(value: str | Decimal | int) -> int:
+    return int((Decimal(str(value)) * MICRO).to_integral_value())
+
+
+def normalize_database_url(url: str) -> str:
+    url = url.strip()
+    if url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://") :]
+    if url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://") :]
+    return url
+
+
+def ensure_sqlite_dir(url: str) -> None:
+    if not url.startswith("sqlite:///"):
+        return
+    path = url[len("sqlite:///") :]
+    if not path or path == ":memory:" or path.startswith("file:"):
+        return
+    # sqlite:///C:/... on Windows or sqlite:///data/arena.db on Linux
+    db_path = Path(path)
+    if db_path.parent and str(db_path.parent) not in ("", "."):
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str = "sqlite:///data/arena.db"
+    crypto_pay_token: str = ""
+    crypto_pay_api_url: str = "https://pay.crypt.bot/api"
+    crypto_asset: str = "USDT"
+    invoice_ttl_seconds: int = 3600
+    bot_token: str = ""
+    init_data_max_age_seconds: int = 86400
+    frontend_origins: str = "*"
+    host: str = "0.0.0.0"
+    port: int = 8000
+    # Комиссии и лимиты (в USDT)
+    min_deposit_usdt: Decimal = Decimal("1")
+    max_deposit_usdt: Decimal = Decimal("10000")
+    min_arena_stake_usdt: Decimal = Decimal("1")
+    max_arena_min_stake_usdt: Decimal = Decimal("1000")
+    stake_multiplier: int = 10
+    max_stake_usdt: Decimal = Decimal("10000")
+    max_players: int = 4
+    display_rub_rate: Decimal = Decimal("92")
+    display_stars_rate: Decimal = Decimal("100")
+    max_active_invoices: int = 20
+
+    @property
+    def origins(self) -> list[str]:
+        raw = self.frontend_origins.strip()
+        if raw == "*" or not raw:
+            return ["*"]
+        return [item.strip() for item in raw.split(",") if item.strip()]
+
+    @property
+    def crypto_enabled(self) -> bool:
+        return bool(self.crypto_pay_token.strip())
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        return cls(
+            database_url=normalize_database_url(
+                os.getenv("DATABASE_URL", "sqlite:///data/arena.db")
+            ),
+            crypto_pay_token=os.getenv("CRYPTOBOT_TOKEN", "").strip(),
+            crypto_pay_api_url=os.getenv(
+                "CRYPTOBOT_API_URL", "https://pay.crypt.bot/api"
+            ).strip(),
+            crypto_asset=os.getenv("CRYPTOBOT_ASSET", "USDT").strip().upper() or "USDT",
+            invoice_ttl_seconds=_env_int("INVOICE_TTL_SECONDS", 3600),
+            bot_token=os.getenv("BOT_TOKEN", "").strip(),
+            init_data_max_age_seconds=_env_int("INIT_DATA_MAX_AGE_SECONDS", 86400),
+            frontend_origins=os.getenv("FRONTEND_ORIGINS", "*"),
+            host=os.getenv("HOST", "0.0.0.0"),
+            port=_env_int("PORT", 8000),
+            min_deposit_usdt=_env_decimal("MIN_DEPOSIT_USDT", "1"),
+            max_deposit_usdt=_env_decimal("MAX_DEPOSIT_USDT", "10000"),
+            min_arena_stake_usdt=_env_decimal("MIN_ARENA_STAKE_USDT", "1"),
+            max_arena_min_stake_usdt=_env_decimal("MAX_ARENA_MIN_STAKE_USDT", "1000"),
+            stake_multiplier=_env_int("STAKE_MULTIPLIER", 10),
+            max_stake_usdt=_env_decimal("MAX_STAKE_USDT", "10000"),
+            max_players=_env_int("MAX_ARENA_PLAYERS", 4),
+            display_rub_rate=_env_decimal("DISPLAY_RUB_RATE", "92"),
+            display_stars_rate=_env_decimal("DISPLAY_STARS_RATE", "100"),
+            max_active_invoices=_env_int("MAX_ACTIVE_INVOICES", 20),
+        )
+
+    # Удобные micro-значения
+    @property
+    def min_deposit_micro(self) -> int:
+        return usdt_to_micro(self.min_deposit_usdt)
+
+    @property
+    def max_deposit_micro(self) -> int:
+        return usdt_to_micro(self.max_deposit_usdt)
+
+    @property
+    def min_arena_stake_micro(self) -> int:
+        return usdt_to_micro(self.min_arena_stake_usdt)
+
+    @property
+    def max_arena_min_stake_micro(self) -> int:
+        return usdt_to_micro(self.max_arena_min_stake_usdt)
+
+    @property
+    def max_stake_micro(self) -> int:
+        return usdt_to_micro(self.max_stake_usdt)
