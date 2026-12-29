@@ -105,6 +105,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "payments_enabled": settings_.crypto_enabled,
             "telegram_auth_enabled": bool(settings_.bot_token),
             "asset": settings_.crypto_asset,
+            # Диалект БД без подробностей подключения: удобно проверять, что в проде PostgreSQL.
+            "database": engine.dialect.name,
         }
 
     @app.get("/api/config")

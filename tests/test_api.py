@@ -140,6 +140,7 @@ def test_seed_three_arenas_and_auth(client: TestClient) -> None:
     assert health.status_code == 200
     assert health.json()["ok"] is True
     assert health.json()["payments_enabled"] is True
+    assert health.json()["database"] == "sqlite"
 
     config = client.get("/api/config").json()
     assert config["asset"] == "USDT"
