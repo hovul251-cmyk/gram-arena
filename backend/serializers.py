@@ -62,12 +62,22 @@ def serialize_arena(
 
     winner_payload = None
     if arena.winner is not None:
+        # Номер сегмента на колесе: участники идут в порядке входа (как в participants).
+        winner_index = next(
+            (
+                index
+                for index, participant in enumerate(participants)
+                if participant.user_id == arena.winner_id
+            ),
+            None,
+        )
         winner_payload = {
             "name": full_name(arena.winner),
             "username": arena.winner.username,
             "photo_url": arena.winner.photo_url,
             "stake": f"{Decimal(arena.winner_stake_micro or 0) / MICRO:.2f}",
             "is_me": arena.winner.id == current_user_id,
+            "index": winner_index,
         }
 
     effective_max = min(arena.min_stake_micro * stake_multiplier, max_stake_micro)
@@ -89,6 +99,7 @@ def serialize_arena(
         "is_seed": arena.is_seed,
         "created_by_me": arena.created_by_id == current_user_id,
         "created_at": isoformat(arena.created_at),
+        "starts_at": isoformat(arena.starts_at),
         "finished_at": isoformat(arena.finished_at),
     }
 

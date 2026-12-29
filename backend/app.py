@@ -14,11 +14,18 @@ from .auth import (
 )
 from .config import Settings, ensure_sqlite_dir
 from .crypto_pay import CryptoPayClient
-from .db import Base, build_engine, make_session_factory
+from .db import Base, build_engine, ensure_column, make_session_factory
 from .deps import get_crypto, get_db, get_settings
 from .errors import AppError
-from .game import create_arena, join_arena, list_arenas, seed_initial_arenas
-from .models import LedgerEntry, User
+from .game import (
+    create_arena,
+    get_arena_view,
+    join_arena,
+    list_arenas,
+    schedule_legacy_arenas,
+    seed_initial_arenas,
+)
+from .models import Arena, LedgerEntry, User
 from .schemas import (
     CreateArenaRequest,
     DepositRequest,
@@ -62,9 +69,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     engine = build_engine(settings.database_url)
     SessionLocal = make_session_factory(engine)
     Base.metadata.create_all(engine)
+    # create_all не меняет уже существующие таблицы, поэтому новые колонки
+    # добавляем отдельно — данные и балансы при обновлении сохраняются.
+    ensure_column(
+        engine,
+        "arenas",
+        "starts_at",
+        Arena.__table__.c.starts_at.type.compile(engine.dialect),
+    )
 
     with SessionLocal() as db:
         seed_initial_arenas(db, settings)
+        schedule_legacy_arenas(db, settings)
 
     crypto = CryptoPayClient(
         settings.crypto_pay_token,
@@ -178,6 +194,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings_: Settings = Depends(get_settings),
     ) -> dict:
         return list_arenas(db, settings_, user)
+
+    @app.get("/api/arenas/{arena_id}")
+    def arena_detail(
+        arena_id: int,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+    ) -> dict:
+        return get_arena_view(db, settings_, user, arena_id)
 
     @app.post("/api/arenas")
     def arena_create(

@@ -49,6 +49,8 @@ class Arena(Base):
     winner_stake_micro: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     draw_ticket: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    # Когда истекает обратный отсчёт до розыгрыша; NULL — ставок ещё нет.
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     participants: Mapped[list["ArenaParticipant"]] = relationship(

@@ -66,6 +66,8 @@ export type Winner = {
   photo_url: string | null;
   stake: string;
   is_me: boolean;
+  /** Номер сегмента на колесе (порядок участников), null если не найден. */
+  index: number | null;
 };
 
 export type Arena = {
@@ -82,6 +84,8 @@ export type Arena = {
   is_seed: boolean;
   created_by_me: boolean;
   created_at: string;
+  /** Конец обратного отсчёта до розыгрыша; null — ставок ещё нет. */
+  starts_at: string | null;
   finished_at: string | null;
 };
 
@@ -90,13 +94,18 @@ export type ArenasResponse = {
   recent: Arena[];
   can_create: boolean;
   stake_multiplier: number;
+  server_time: string;
 };
 
 export type JoinArenaResponse = {
   arena: Arena;
   balance: string;
-  just_finished: boolean;
-  you_won: boolean;
+};
+
+export type ArenaResponse = {
+  arena: Arena;
+  balance: string;
+  server_time: string;
 };
 
 export type CreateArenaResponse = {

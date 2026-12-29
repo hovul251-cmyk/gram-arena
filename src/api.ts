@@ -1,5 +1,6 @@
 import type {
   AppConfig,
+  ArenaResponse,
   ArenasResponse,
   AuthResponse,
   CreateArenaPayload,
@@ -130,6 +131,9 @@ export const api = {
   getMe: (token: string) => request<MeResponse>('/api/me', { token }),
 
   getArenas: (token: string) => request<ArenasResponse>('/api/arenas', { token }),
+
+  getArena: (token: string, arenaId: number) =>
+    request<ArenaResponse>(`/api/arenas/${arenaId}`, { token }),
 
   createArena: (token: string, payload: CreateArenaPayload) =>
     request<CreateArenaResponse>('/api/arenas', { method: 'POST', token, body: payload }),

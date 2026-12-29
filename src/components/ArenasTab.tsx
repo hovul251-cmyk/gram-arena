@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   Crown,
   Plus,
@@ -10,28 +9,16 @@ import {
   Users,
 } from 'lucide-react';
 import { formatShortDate } from '../format';
-import type {
-  Arena,
-  ArenasResponse,
-  Currency,
-  DisplayRates,
-  JoinArenaResponse,
-} from '../types';
+import type { Arena, ArenasResponse } from '../types';
 import { Avatar } from './Avatar';
-import { JoinSheet } from './JoinSheet';
-import { Sheet } from './Sheet';
 
 type ArenasTabProps = {
   arenas: ArenasResponse;
-  balance: string;
-  currency: Currency;
-  rates: DisplayRates;
   refreshing: boolean;
   onRefresh: () => void;
-  onJoin: (arenaId: number, stake: string) => Promise<JoinArenaResponse>;
-  onJoined: (response: JoinArenaResponse) => void;
+  /** Открывает экран колеса выбранной арены. */
+  onOpenArena: (arenaId: number) => void;
   onOpenCreate: () => void;
-  onOpenWallet: () => void;
 };
 
 function arenaTags(arena: Arena) {
@@ -140,13 +127,8 @@ function OpenArenaCard({
         ))}
       </ul>
 
-      <button
-        type="button"
-        className="btn btn-primary btn-block"
-        onClick={onJoinClick}
-        disabled={alreadyIn}
-      >
-        {alreadyIn ? 'Вы уже участвуете' : 'Войти в арену'}
+      <button type="button" className="btn btn-primary btn-block" onClick={onJoinClick}>
+        {alreadyIn ? 'Зайти в арену · вы в игре' : 'Зайти в арену'}
       </button>
       {showChance && !alreadyIn && (
         <p className="arena-footnote">
@@ -193,19 +175,11 @@ function RecentArenaCard({ arena }: { arena: Arena }) {
 
 export function ArenasTab({
   arenas,
-  balance,
-  currency,
-  rates,
   refreshing,
   onRefresh,
-  onJoin,
-  onJoined,
+  onOpenArena,
   onOpenCreate,
-  onOpenWallet,
 }: ArenasTabProps) {
-  const [joinTargetId, setJoinTargetId] = useState<number | null>(null);
-  const joinArena =
-    joinTargetId !== null ? arenas.open.find((arena) => arena.id === joinTargetId) ?? null : null;
   const myOpenArenas = arenas.open.filter((arena) =>
     arena.participants.some((participant) => participant.is_me),
   ).length;
@@ -236,10 +210,11 @@ export function ArenasTab({
           <Swords size={20} />
         </div>
         <div>
-          <h3>Как работает батл</h3>
+          <h3>Как работает колесо</h3>
           <p>
-            Игроки объединяют ставки в общий банк. Когда арена заполнена, сервер случайно
-            выбирает победителя: шанс каждого равен его доле в банке.
+            Нажмите «Зайти в арену» — откроется колесо, где можно сделать ставку. Когда отсчёт
+            дойдёт до нуля, сервер запустит розыгрыш: колесо остановится на победителе, и он
+            заберёт весь банк. Шанс каждого равен его доле в банке.
           </p>
         </div>
       </div>
@@ -255,7 +230,7 @@ export function ArenasTab({
               <OpenArenaCard
                 key={arena.id}
                 arena={arena}
-                onJoinClick={() => setJoinTargetId(arena.id)}
+                onJoinClick={() => onOpenArena(arena.id)}
               />
             ))}
           </div>
@@ -313,37 +288,6 @@ export function ArenasTab({
         </span>
       </div>
 
-      {joinTargetId !== null &&
-        (joinArena ? (
-          <JoinSheet
-            key={joinArena.id}
-            arena={joinArena}
-            balance={balance}
-            currency={currency}
-            rates={rates}
-            onClose={() => setJoinTargetId(null)}
-            onJoin={onJoin}
-            onJoined={onJoined}
-            onOpenWallet={() => {
-              setJoinTargetId(null);
-              onOpenWallet();
-            }}
-          />
-        ) : (
-          <Sheet title="Арена недоступна" onClose={() => setJoinTargetId(null)}>
-            <p className="sheet-text">
-              Эта арена уже заполнена или завершена. Выберите другую арену или создайте свою,
-              когда все открытые будут заполнены.
-            </p>
-            <button
-              type="button"
-              className="btn btn-secondary btn-block"
-              onClick={() => setJoinTargetId(null)}
-            >
-              Понятно
-            </button>
-          </Sheet>
-        ))}
     </>
   );
 }

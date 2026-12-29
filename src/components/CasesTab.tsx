@@ -1,6 +1,7 @@
-import { Boxes, ShieldCheck } from 'lucide-react';
+import { Boxes, ShieldCheck, Sparkles } from 'lucide-react';
+import valmorovCase from '../assets/valmorov.svg';
 
-/** Раздел кейсов: честное пустое состояние, пока кейсы не настроены на сервере. */
+/** Раздел кейсов: витрина первого кейса «Вальморов»; открытие появится после настройки призов на сервере. */
 export function CasesTab() {
   return (
     <>
@@ -9,7 +10,7 @@ export function CasesTab() {
           <span className="eyebrow">НАГРАДЫ</span>
           <h2>Кейсы</h2>
         </div>
-        <span className="count-badge">0 кейсов</span>
+        <span className="count-badge">1 кейс · скоро</span>
       </div>
 
       <div className="card info-card">
@@ -25,20 +26,49 @@ export function CasesTab() {
         </div>
       </div>
 
-      <div className="empty-card">
-        <div className="empty-icon" aria-hidden="true">
-          <Boxes size={24} />
+      <article className="card case-card">
+        <div className="case-art-wrap">
+          <img
+            className="case-art"
+            src={valmorovCase}
+            alt="Кейс «Вальморов»: из открытого сундука вылетают золотые монеты GRAM, синие монеты TON и драгоценные камни"
+            loading="lazy"
+          />
+          <span className="case-status">
+            <Sparkles size={12} aria-hidden="true" />
+            Скоро
+          </span>
         </div>
-        <h3>Кейсы ещё не запущены</h3>
-        <p>
-          Мы не показываем ненастоящие призы и шансы. Раздел появится, когда кейсы будут
-          настроены на сервере.
-        </p>
-      </div>
+
+        <div className="case-body">
+          <div className="case-title-row">
+            <div>
+              <span className="case-kicker">Первый кейс</span>
+              <h3>Вальморов</h3>
+            </div>
+            <span className="case-price">
+              <span>Цена</span>
+              <b>—</b>
+            </span>
+          </div>
+
+          <p className="case-desc">
+            Из кейса вылетают монеты GRAM, TON и другие токены. Открытие станет доступно, когда
+            сервер будет считать призы и шансы — мы не показываем ненастоящие выигрыши.
+          </p>
+
+          <button type="button" className="btn btn-primary btn-block" disabled>
+            Открытие — скоро
+          </button>
+        </div>
+      </article>
 
       <div className="fair-line fair-line-card">
         <ShieldCheck size={14} />
-        <span>Сейчас работают только PvP-арены и пополнение USDT.</span>
+        <span>
+          Сейчас работают PvP-арены с колесом и пополнение USDT. Кейсы запустим после настройки
+          призов на сервере.
+        </span>
       </div>
     </>
   );

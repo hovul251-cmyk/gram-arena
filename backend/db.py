@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from sqlalchemy import create_engine
@@ -22,6 +22,20 @@ def isoformat(value: datetime | None) -> str | None:
     if value.tzinfo is None:
         value = value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def ensure_column(engine: Engine, table: str, column: str, ddl_type: str) -> None:
+    """
+    Лёгкая миграция: добавляет недостающую колонку в уже существующую таблицу
+    без потери данных (create_all не меняет существующие таблицы).
+    """
+    inspector = inspect(engine)
+    if table not in inspector.get_table_names():
+        return
+    if any(item["name"] == column for item in inspector.get_columns(table)):
+        return
+    with engine.begin() as connection:
+        connection.execute(text(f'ALTER TABLE "{table}" ADD COLUMN "{column}" {ddl_type}'))
 
 
 def build_engine(database_url: str) -> Engine:
