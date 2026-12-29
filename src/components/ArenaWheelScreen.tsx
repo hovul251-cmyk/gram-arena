@@ -284,6 +284,7 @@ export function ArenaWheelScreen({
   const balanceCents = toCents(balance);
   const poolCents = toCents(arena.prize_pool);
   const [stakeInput, setStakeInput] = useState(() => centsToInput(minCents));
+  const [betTouched, setBetTouched] = useState(false);
   const [betError, setBetError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const stakeCents = parseCents(stakeInput);
@@ -301,7 +302,9 @@ export function ArenaWheelScreen({
   } else if (stakeCents > balanceCents) {
     validationError = 'Недостаточно USDT на балансе.';
   }
-  const shownError = betError ?? validationError;
+  // Ошибку показываем только после действия игрока, а не сразу при открытии арены.
+  const shownError = betError ?? (betTouched ? validationError : null);
+  const needsFunds = validationError === 'Недостаточно USDT на балансе.';
   const nextPoolCents =
     stakeCents !== null && stakeCents >= minCents && stakeCents <= maxCents
       ? poolCents + stakeCents
@@ -577,6 +580,7 @@ export function ArenaWheelScreen({
                 aria-invalid={shownError !== null}
                 onChange={(event) => {
                   setStakeInput(event.target.value);
+                  setBetTouched(true);
                   setBetError(null);
                 }}
               />
@@ -591,6 +595,7 @@ export function ArenaWheelScreen({
                   className={`chip ${stakeCents === cents ? 'active' : ''}`}
                   onClick={() => {
                     setStakeInput(centsToInput(cents));
+                    setBetTouched(true);
                     setBetError(null);
                   }}
                 >
@@ -616,7 +621,7 @@ export function ArenaWheelScreen({
                 {shownError}
               </p>
             )}
-            {validationError === 'Недостаточно USDT на балансе.' && (
+            {needsFunds && (
               <button type="button" className="link-btn" onClick={onOpenWallet}>
                 Пополнить баланс
               </button>
