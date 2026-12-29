@@ -170,14 +170,6 @@ export function ArenaWheelScreen({
   const [spinning, setSpinning] = useState(false);
   const spinStartedRef = useRef(false);
 
-  const reduceMotion = useMemo(() => {
-    try {
-      return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    } catch {
-      return false;
-    }
-  }, []);
-
   const [clockMs, setClockMs] = useState(() => Date.now() + serverOffsetMs);
   const startsAtMs = arena.starts_at ? Date.parse(arena.starts_at) : null;
   const hasCountdown = !isFinished && startsAtMs !== null && !Number.isNaN(startsAtMs);
@@ -248,7 +240,7 @@ export function ArenaWheelScreen({
     const winnerSegment =
       winnerIndex !== null ? segments.find((segment) => segment.index === winnerIndex) : undefined;
 
-    if (reduceMotion || !winnerSegment) {
+    if (!winnerSegment) {
       setPhase('result');
       onRefreshMeRef.current();
       return;
@@ -264,7 +256,16 @@ export function ArenaWheelScreen({
     let rafSecond = 0;
     rafFirst = window.requestAnimationFrame(() => {
       setSpinning(true);
-      rafSecond = window.requestAnimationFrame(() => setRotation(target));
+      rafSecond = window.requestAnimationFrame(() => {
+        const rotor = document.querySelector<HTMLElement>('.wheel-rotor');
+        if (rotor) {
+          rotor.style.transition = 'none';
+          rotor.style.transform = 'rotate(0deg)';
+          void rotor.offsetHeight;
+          rotor.style.transition = '';
+        }
+        setRotation(target);
+      });
     });
     const timer = window.setTimeout(() => {
       setPhase('result');
@@ -279,7 +280,7 @@ export function ArenaWheelScreen({
     // Запускается один раз при переходе арены в finished; данные победителя и segments
     // берутся из этого же рендера. Опрос арены (новый объект arena) не должен сбрасывать таймер.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFinished, reduceMotion]);
+  }, [isFinished]);
 
   // Блокируем прокрутку страницы под полноэкранным экраном арены.
   useEffect(() => {
@@ -411,11 +412,11 @@ export function ArenaWheelScreen({
             <svg viewBox={`0 0 ${VIEWBOX} ${VIEWBOX}`} aria-hidden="true">
               <defs>
                 <radialGradient id="wheelShade" cx="50%" cy="50%" r="50%">
-                  <stop offset="52%" stopColor="#000000" stopOpacity="0" />
-                  <stop offset="100%" stopColor="#000000" stopOpacity="0.3" />
+        <stop offset="52%" stopColor="#ffffff" stopOpacity="0" />
+                  <stop offset="100%" stopColor="#203142" stopOpacity="0.08" />
                 </radialGradient>
               </defs>
-              <circle cx={CENTER} cy={CENTER} r={RADIUS + 6} fill="#0c141d" />
+                <circle cx={CENTER} cy={CENTER} r={RADIUS + 6} fill="#dce7ee" />
               {segments.map((segment) =>
                 segment.size >= 359.99 ? (
                   <circle
@@ -430,7 +431,7 @@ export function ArenaWheelScreen({
                     key={segment.index}
                     d={segmentPath(segment.start, segment.size)}
                     fill={segment.color}
-                    stroke="rgba(8, 13, 19, 0.5)"
+                    stroke="rgba(255, 255, 255, 0.85)"
                     strokeWidth="1.4"
                   />
                 ),
