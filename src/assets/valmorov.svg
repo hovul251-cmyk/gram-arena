@@ -1,279 +1,709 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Кейс «Вальморов» с вылетающими монетами GRAM, TON и драгоценными камнями">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Кейс «Вальморов»: новогодний снежный шар с ёлкой на красной подарочной коробке, игрушечный поезд, Санта, леденец и подарки">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="48%" r="72%">
-      <stop offset="0%" stop-color="#22386b"/>
-      <stop offset="42%" stop-color="#111d3c"/>
-      <stop offset="100%" stop-color="#050912"/>
+    <!-- ===================== ФОН ===================== -->
+    <radialGradient id="bg" cx="50%" cy="40%" r="78%">
+      <stop offset="0%" stop-color="#a12440"/>
+      <stop offset="38%" stop-color="#6d1329"/>
+      <stop offset="72%" stop-color="#3b0a18"/>
+      <stop offset="100%" stop-color="#1a040d"/>
     </radialGradient>
-    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="#ffd25a" stop-opacity=".62"/>
-      <stop offset="48%" stop-color="#ff9f1c" stop-opacity=".2"/>
-      <stop offset="100%" stop-color="#ff9f1c" stop-opacity="0"/>
+    <radialGradient id="bgHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffcf6a" stop-opacity=".42"/>
+      <stop offset="45%" stop-color="#ff6f8e" stop-opacity=".2"/>
+      <stop offset="100%" stop-color="#ff6f8e" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0%" stop-color="#fff3c4" stop-opacity=".72"/>
-      <stop offset="45%" stop-color="#ffd35c" stop-opacity=".22"/>
-      <stop offset="100%" stop-color="#ffd35c" stop-opacity="0"/>
+    <radialGradient id="vignette" cx="50%" cy="46%" r="72%">
+      <stop offset="55%" stop-color="#0a0206" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#0a0206" stop-opacity=".62"/>
+    </radialGradient>
+
+    <!-- ===================== КОРОБКА ===================== -->
+    <linearGradient id="boxFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ec4354"/>
+      <stop offset="18%" stop-color="#d22a3f"/>
+      <stop offset="62%" stop-color="#ad1830"/>
+      <stop offset="100%" stop-color="#7c0d22"/>
     </linearGradient>
-    <linearGradient id="goldCoin" x1="15%" y1="10%" x2="85%" y2="92%">
-      <stop offset="0%" stop-color="#fff8cf"/>
-      <stop offset="28%" stop-color="#ffd95e"/>
-      <stop offset="62%" stop-color="#e9a91f"/>
-      <stop offset="100%" stop-color="#a86d0a"/>
+    <linearGradient id="boxSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3d0512" stop-opacity=".55"/>
+      <stop offset="18%" stop-color="#3d0512" stop-opacity="0"/>
+      <stop offset="82%" stop-color="#3d0512" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#3d0512" stop-opacity=".55"/>
     </linearGradient>
-    <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fff4bd"/>
-      <stop offset="50%" stop-color="#e7b23a"/>
-      <stop offset="100%" stop-color="#8d5c08"/>
+    <linearGradient id="boxTop" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff7381"/>
+      <stop offset="55%" stop-color="#e03c50"/>
+      <stop offset="100%" stop-color="#b31d34"/>
     </linearGradient>
-    <linearGradient id="blueCoin" x1="15%" y1="10%" x2="85%" y2="92%">
-      <stop offset="0%" stop-color="#d6f8ff"/>
-      <stop offset="28%" stop-color="#5cc8ff"/>
-      <stop offset="62%" stop-color="#1f7ae8"/>
-      <stop offset="100%" stop-color="#0a3aa6"/>
+    <pattern id="stripes" width="54" height="54" patternUnits="userSpaceOnUse" patternTransform="rotate(38)">
+      <rect width="54" height="54" fill="none"/>
+      <rect x="0" y="0" width="10" height="54" fill="#ffd98a" opacity=".11"/>
+      <rect x="26" y="0" width="3" height="54" fill="#ffd98a" opacity=".1"/>
+    </pattern>
+    <linearGradient id="boxGlow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffcf6a" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#ffcf6a" stop-opacity=".42"/>
     </linearGradient>
-    <linearGradient id="blueRim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#e8fbff"/>
-      <stop offset="50%" stop-color="#4db7ff"/>
-      <stop offset="100%" stop-color="#0a3aa6"/>
+
+    <!-- ===================== ЗОЛОТО ===================== -->
+    <linearGradient id="goldH" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff3b8"/>
+      <stop offset="28%" stop-color="#ffd45e"/>
+      <stop offset="62%" stop-color="#e2a021"/>
+      <stop offset="100%" stop-color="#96600a"/>
     </linearGradient>
-    <linearGradient id="navy" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#35599f"/>
-      <stop offset="45%" stop-color="#1b3167"/>
-      <stop offset="100%" stop-color="#0a1430"/>
+    <linearGradient id="goldV" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#9a640c"/>
+      <stop offset="26%" stop-color="#f4c445"/>
+      <stop offset="52%" stop-color="#fff2b4"/>
+      <stop offset="76%" stop-color="#e0a023"/>
+      <stop offset="100%" stop-color="#8f5a08"/>
     </linearGradient>
-    <linearGradient id="navyLid" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#3a63b0"/>
-      <stop offset="55%" stop-color="#1a2f63"/>
-      <stop offset="100%" stop-color="#0c1838"/>
+    <linearGradient id="goldRing" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fff3b0"/>
+      <stop offset="45%" stop-color="#f2bd3d"/>
+      <stop offset="100%" stop-color="#9c650c"/>
     </linearGradient>
-    <linearGradient id="trim" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fff1b5"/>
-      <stop offset="38%" stop-color="#f0be4a"/>
-      <stop offset="72%" stop-color="#c48a1c"/>
-      <stop offset="100%" stop-color="#8a5b0a"/>
+    <linearGradient id="bowGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff0a6"/>
+      <stop offset="40%" stop-color="#ffcf52"/>
+      <stop offset="75%" stop-color="#dd9a1c"/>
+      <stop offset="100%" stop-color="#a2680b"/>
     </linearGradient>
-    <linearGradient id="plaque" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#0b1733"/>
-      <stop offset="100%" stop-color="#16295a"/>
+    <linearGradient id="textGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbe0"/>
+      <stop offset="26%" stop-color="#ffe07a"/>
+      <stop offset="55%" stop-color="#f6bc35"/>
+      <stop offset="82%" stop-color="#d98f16"/>
+      <stop offset="100%" stop-color="#b26f0a"/>
     </linearGradient>
-    <linearGradient id="gem" x1="20%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%" stop-color="#e6fcff"/>
-      <stop offset="38%" stop-color="#6cdcff"/>
-      <stop offset="72%" stop-color="#2b82ff"/>
-      <stop offset="100%" stop-color="#1230a8"/>
+
+    <!-- ===================== СНЕЖНЫЙ ШАР ===================== -->
+    <radialGradient id="globeSky" cx="46%" cy="34%" r="78%">
+      <stop offset="0%" stop-color="#f2fbff"/>
+      <stop offset="42%" stop-color="#bfe4fb"/>
+      <stop offset="78%" stop-color="#7fb4e0"/>
+      <stop offset="100%" stop-color="#4f86ba"/>
+    </radialGradient>
+    <radialGradient id="globeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe9a8" stop-opacity=".5"/>
+      <stop offset="55%" stop-color="#9fd8ff" stop-opacity=".24"/>
+      <stop offset="100%" stop-color="#9fd8ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glassTint" cx="50%" cy="50%" r="50%">
+      <stop offset="62%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="88%" stop-color="#d6f1ff" stop-opacity=".2"/>
+      <stop offset="97%" stop-color="#f4fcff" stop-opacity=".5"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity=".72"/>
+    </radialGradient>
+    <linearGradient id="rimGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="22%" stop-color="#c9e8fb"/>
+      <stop offset="45%" stop-color="#7fa9c9"/>
+      <stop offset="68%" stop-color="#e9f8ff"/>
+      <stop offset="86%" stop-color="#9dc3de"/>
+      <stop offset="100%" stop-color="#5f8aab"/>
     </linearGradient>
-    <linearGradient id="gemPink" x1="20%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%" stop-color="#ffe3f2"/>
-      <stop offset="40%" stop-color="#ff8cc6"/>
-      <stop offset="100%" stop-color="#c0267a"/>
+    <linearGradient id="snowIn" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#e7f2fc"/>
+      <stop offset="100%" stop-color="#b9d5ee"/>
     </linearGradient>
-    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="16"/>
-    </filter>
+    <clipPath id="globeClip">
+      <ellipse cx="600" cy="300" rx="221" ry="211"/>
+    </clipPath>
+
+    <!-- ===================== ЁЛКА ===================== -->
+    <linearGradient id="treeGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3aa259"/>
+      <stop offset="45%" stop-color="#1d7a3c"/>
+      <stop offset="100%" stop-color="#0b4420"/>
+    </linearGradient>
+    <linearGradient id="treeLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7fe08f" stop-opacity=".55"/>
+      <stop offset="45%" stop-color="#7fe08f" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="gRed" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#ffb3b3"/>
+      <stop offset="35%" stop-color="#ff4b5c"/>
+      <stop offset="80%" stop-color="#c9142c"/>
+      <stop offset="100%" stop-color="#7c0a1c"/>
+    </radialGradient>
+    <radialGradient id="gGold" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#fffbd6"/>
+      <stop offset="38%" stop-color="#ffd95c"/>
+      <stop offset="80%" stop-color="#e09a1a"/>
+      <stop offset="100%" stop-color="#8a5608"/>
+    </radialGradient>
+    <radialGradient id="gBlue" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#d8f4ff"/>
+      <stop offset="38%" stop-color="#58b8ff"/>
+      <stop offset="80%" stop-color="#1a6fd0"/>
+      <stop offset="100%" stop-color="#0b3a86"/>
+    </radialGradient>
+    <radialGradient id="gSilver" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="45%" stop-color="#d5e2ee"/>
+      <stop offset="100%" stop-color="#8296aa"/>
+    </radialGradient>
+
+    <!-- ===================== СНЕГ ===================== -->
+    <linearGradient id="snowFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="55%" stop-color="#ecf4fc"/>
+      <stop offset="100%" stop-color="#c6dcf2"/>
+    </linearGradient>
+    <radialGradient id="snowMound" cx="50%" cy="20%" r="80%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="60%" stop-color="#e6f1fb"/>
+      <stop offset="100%" stop-color="#b7d2ec"/>
+    </radialGradient>
+
+    <!-- ===================== ПРОЧЕЕ ===================== -->
+    <radialGradient id="bulbHalo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffe58a" stop-opacity=".85"/>
+      <stop offset="40%" stop-color="#ffc94d" stop-opacity=".38"/>
+      <stop offset="100%" stop-color="#ffc94d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="trainBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#31497a"/>
+      <stop offset="45%" stop-color="#1a2a4d"/>
+      <stop offset="100%" stop-color="#0b1428"/>
+    </linearGradient>
+    <linearGradient id="trainCabin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a3f6b"/>
+      <stop offset="100%" stop-color="#101b36"/>
+    </linearGradient>
+    <linearGradient id="santaCoat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#8fd0f7"/>
+      <stop offset="55%" stop-color="#5aa5dd"/>
+      <stop offset="100%" stop-color="#3679b8"/>
+    </linearGradient>
+    <linearGradient id="giftRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff5d6c"/>
+      <stop offset="55%" stop-color="#d3233b"/>
+      <stop offset="100%" stop-color="#921227"/>
+    </linearGradient>
+    <linearGradient id="giftGreen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#55cf7c"/>
+      <stop offset="55%" stop-color="#1f9c53"/>
+      <stop offset="100%" stop-color="#0e6635"/>
+    </linearGradient>
+    <linearGradient id="redRibbon" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff6b78"/>
+      <stop offset="55%" stop-color="#e02a40"/>
+      <stop offset="100%" stop-color="#9c1226"/>
+    </linearGradient>
+
+    <!-- фильтры -->
+    <filter id="blur6" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="6"/></filter>
+    <filter id="blur12" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="blur22" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="22"/></filter>
+    <filter id="blur44" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="44"/></filter>
     <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
-      <feGaussianBlur stdDeviation="7" result="b"/>
-      <feMerge>
-        <feMergeNode in="b"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
-    <filter id="drop" x="-30%" y="-30%" width="170%" height="180%">
-      <feDropShadow dx="0" dy="12" stdDeviation="10" flood-color="#02050c" flood-opacity=".55"/>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
 
-    <g id="coinGram">
-      <ellipse cx="4" cy="10" rx="82" ry="82" fill="#6e4706"/>
-      <circle cx="0" cy="-4" r="82" fill="url(#goldRim)"/>
-      <circle cx="0" cy="-6" r="75" fill="url(#goldCoin)"/>
-      <circle cx="0" cy="-6" r="73" fill="none" stroke="#fff6c8" stroke-width="3" opacity=".75"/>
-      <circle cx="0" cy="-6" r="61" fill="none" stroke="#8b5c06" stroke-width="3" stroke-dasharray="7 8" opacity=".5"/>
-      <circle cx="0" cy="-6" r="55" fill="none" stroke="#fff3b6" stroke-width="2" opacity=".65"/>
-      <text x="0" y="6" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="36" font-weight="900" fill="#5a3a03" letter-spacing="1.5">GRAM</text>
-      <path d="M 0 -48 l 5 11 12 1 -9 8 2 12 -10 -6 -10 6 2 -12 -9 -8 12 -1 z" fill="#7a5007" opacity=".75"/>
-      <circle cx="-46" cy="-32" r="4" fill="#fff8d6" opacity=".85"/>
-      <circle cx="47" cy="24" r="3" fill="#fff8d6" opacity=".7"/>
+    <!-- повторяемые элементы -->
+    <g id="bulb">
+      <circle r="30" fill="url(#bulbHalo)"/>
+      <circle r="8.5" fill="#fff3b8"/>
+      <circle r="4.5" fill="#ffd24d"/>
+      <circle cx="-1.5" cy="-1.5" r="1.6" fill="#fff"/>
     </g>
-
-    <g id="coinTon">
-      <ellipse cx="4" cy="10" rx="78" ry="78" fill="#071f5e"/>
-      <circle cx="0" cy="-4" r="78" fill="url(#blueRim)"/>
-      <circle cx="0" cy="-6" r="71" fill="url(#blueCoin)"/>
-      <circle cx="0" cy="-6" r="69" fill="none" stroke="#e9fcff" stroke-width="3" opacity=".8"/>
-      <circle cx="0" cy="-6" r="57" fill="none" stroke="#0a3aa6" stroke-width="3" stroke-dasharray="6 8" opacity=".45"/>
-      <path d="M 0 -48 L 26 -20 L 0 38 L -26 -20 Z" fill="#eafcff" opacity=".92"/>
-      <path d="M 0 -48 L 26 -20 L 0 -6 Z" fill="#9fe6ff"/>
-      <path d="M 0 -48 L -26 -20 L 0 -6 Z" fill="#ffffff" opacity=".85"/>
-      <path d="M 0 -6 L 26 -20 L 0 38 Z" fill="#7cd8ff"/>
-      <path d="M 0 -6 L -26 -20 L 0 38 Z" fill="#3fa8ff"/>
-      <text x="0" y="62" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="24" font-weight="900" fill="#ffffff" letter-spacing="2">TON</text>
+    <g id="flake">
+      <circle r="3.6" fill="#fff"/>
+      <path d="M -8 0 H 8 M 0 -8 V 8 M -5.6 -5.6 L 5.6 5.6 M -5.6 5.6 L 5.6 -5.6" stroke="#fff" stroke-width="1.7" stroke-linecap="round" opacity=".85"/>
     </g>
-
-    <g id="coinGoldStar">
-      <ellipse cx="3" cy="8" rx="62" ry="62" fill="#6e4706"/>
-      <circle cx="0" cy="-3" r="62" fill="url(#goldRim)"/>
-      <circle cx="0" cy="-5" r="56" fill="url(#goldCoin)"/>
-      <circle cx="0" cy="-5" r="54" fill="none" stroke="#fff6c8" stroke-width="2.5" opacity=".75"/>
-      <circle cx="0" cy="-5" r="43" fill="none" stroke="#8b5c06" stroke-width="2.5" stroke-dasharray="5 6" opacity=".45"/>
-      <path d="M 0 -34 L 9 -12 L 33 -10 L 14 5 L 20 29 L 0 16 L -20 29 L -14 5 L -33 -10 L -9 -12 Z" fill="#6b4504" opacity=".8"/>
-      <path d="M 0 -37 L 9 -15 L 31 -13 L 13 1 L 19 24 L 0 12 L -19 24 L -13 1 L -31 -13 L -9 -15 Z" fill="#fff2b4" opacity=".85"/>
-    </g>
-
-    <g id="gemBlue">
-      <path d="M 0 -44 L 40 -12 L 30 34 L 0 52 L -30 34 L -40 -12 Z" fill="url(#gem)"/>
-      <path d="M 0 -44 L 40 -12 L 0 0 Z" fill="#ffffff" opacity=".5"/>
-      <path d="M 0 -44 L -40 -12 L 0 0 Z" fill="#b8f2ff" opacity=".65"/>
-      <path d="M 0 0 L 40 -12 L 30 34 L 0 52 Z" fill="#1f5bff" opacity=".5"/>
-      <path d="M 0 0 L -40 -12 L -30 34 L 0 52 Z" fill="#082a8f" opacity=".45"/>
-      <path d="M 0 -44 L 40 -12 L 30 34 L 0 52 L -30 34 L -40 -12 Z" fill="none" stroke="#e9fcff" stroke-width="2.5" opacity=".85"/>
-    </g>
-
-    <g id="gemPink">
-      <path d="M 0 -36 L 34 -10 L 25 28 L 0 44 L -25 28 L -34 -10 Z" fill="url(#gemPink)"/>
-      <path d="M 0 -36 L 34 -10 L 0 0 Z" fill="#ffffff" opacity=".55"/>
-      <path d="M 0 0 L 34 -10 L 25 28 L 0 44 Z" fill="#a81d67" opacity=".45"/>
-      <path d="M 0 -36 L 34 -10 L 25 28 L 0 44 L -25 28 L -34 -10 Z" fill="none" stroke="#ffe6f3" stroke-width="2.2" opacity=".85"/>
-    </g>
-
     <g id="spark">
-      <path d="M 0 -14 L 3 -3 L 14 0 L 3 3 L 0 14 L -3 3 L -14 0 L -3 -3 Z" fill="#ffe89a"/>
+      <path d="M 0 -16 Q 2 -2 16 0 Q 2 2 0 16 Q -2 2 -16 0 Q -2 -2 0 -16 Z" fill="#fff6cf"/>
+      <circle r="3" fill="#fff"/>
     </g>
+    <clipPath id="boxFrontClip"><rect x="212" y="576" width="776" height="242" rx="16"/></clipPath>
   </defs>
 
-  <!-- Фон -->
+  <!-- ===================== ФОН ===================== -->
   <rect width="1200" height="900" fill="url(#bg)"/>
-  <circle cx="600" cy="470" r="470" fill="url(#halo)"/>
-  <g opacity=".55" fill="#9fc4ff">
-    <circle cx="120" cy="110" r="3"/>
-    <circle cx="260" cy="70" r="2"/>
-    <circle cx="1010" cy="90" r="3"/>
-    <circle cx="1110" cy="210" r="2"/>
-    <circle cx="80" cy="330" r="2.5"/>
-    <circle cx="1130" cy="430" r="2"/>
-    <circle cx="180" cy="640" r="2.5"/>
-    <circle cx="1050" cy="640" r="3"/>
-    <circle cx="320" cy="820" r="2"/>
-    <circle cx="880" cy="830" r="2.5"/>
+  <ellipse cx="600" cy="390" rx="600" ry="430" fill="url(#bgHalo)"/>
+  <ellipse cx="1060" cy="90" rx="280" ry="200" fill="#d81b60" opacity=".34" filter="url(#blur44)"/>
+  <ellipse cx="120" cy="110" rx="280" ry="210" fill="#7b1fa2" opacity=".3" filter="url(#blur44)"/>
+  <ellipse cx="1010" cy="760" rx="300" ry="190" fill="#ff7043" opacity=".16" filter="url(#blur44)"/>
+  <ellipse cx="110" cy="700" rx="260" ry="200" fill="#c2185b" opacity=".22" filter="url(#blur44)"/>
+
+  <!-- боке на фоне -->
+  <g filter="url(#blur6)">
+    <circle cx="96" cy="96" r="20" fill="#ffd54f" opacity=".32"/>
+    <circle cx="206" cy="58" r="11" fill="#fff" opacity=".22"/>
+    <circle cx="1080" cy="92" r="24" fill="#ffd54f" opacity=".3"/>
+    <circle cx="972" cy="62" r="9" fill="#fff" opacity=".3"/>
+    <circle cx="1136" cy="306" r="15" fill="#ff8fb1" opacity=".28"/>
+    <circle cx="66" cy="332" r="13" fill="#ff8fb1" opacity=".26"/>
+    <circle cx="152" cy="236" r="7" fill="#fff" opacity=".4"/>
+    <circle cx="1058" cy="470" r="9" fill="#ffd54f" opacity=".4"/>
+    <circle cx="1142" cy="618" r="17" fill="#ff8fb1" opacity=".2"/>
+    <circle cx="58" cy="640" r="11" fill="#fff" opacity=".22"/>
+    <circle cx="318" cy="82" r="7" fill="#ffd54f" opacity=".5"/>
+    <circle cx="860" cy="54" r="7" fill="#fff" opacity=".34"/>
+    <circle cx="1150" cy="196" r="6" fill="#ffe082" opacity=".5"/>
+    <circle cx="44" cy="196" r="6" fill="#ffe082" opacity=".45"/>
+  </g>
+  <!-- размытые силуэты ёлочных игрушек на заднем плане -->
+  <g filter="url(#blur22)" opacity=".55">
+    <circle cx="140" cy="150" r="58" fill="#8e1230"/>
+    <circle cx="1092" cy="176" r="66" fill="#9c1436"/>
+    <circle cx="1060" cy="70" r="30" fill="#ffca64" opacity=".6"/>
+    <circle cx="120" cy="60" r="26" fill="#ffca64" opacity=".5"/>
   </g>
 
-  <!-- Лучи из кейса -->
-  <path d="M 470 560 L 730 560 L 960 0 L 240 0 Z" fill="url(#beam)"/>
-  <g stroke="#ffe9a8" stroke-width="3" opacity=".35" stroke-linecap="round">
-    <path d="M 600 520 L 600 70"/>
-    <path d="M 520 530 L 360 130"/>
-    <path d="M 680 530 L 840 130"/>
-    <path d="M 478 548 L 170 320"/>
-    <path d="M 722 548 L 1030 320"/>
-  </g>
+  <!-- ===================== ДАЛЬНИЙ СНЕГ ЗА КОРОБКОЙ ===================== -->
+  <ellipse cx="600" cy="812" rx="640" ry="96" fill="#eaf3fc" opacity=".35" filter="url(#blur22)"/>
 
-  <!-- Траектории монет -->
-  <g fill="none" stroke="#ffe9a8" stroke-width="3" stroke-linecap="round" stroke-dasharray="4 16" opacity=".4">
-    <path d="M 520 540 C 380 470 310 380 330 270"/>
-    <path d="M 690 530 C 820 460 890 370 870 250"/>
-    <path d="M 600 520 C 590 420 600 300 600 155"/>
-    <path d="M 470 570 C 330 600 220 540 215 470"/>
-    <path d="M 740 570 C 880 590 1000 540 990 462"/>
-  </g>
+  <!-- ===================== КОРОБКА ===================== -->
+  <!-- тень под коробкой -->
+  <ellipse cx="600" cy="826" rx="470" ry="34" fill="#2a0410" opacity=".55" filter="url(#blur12)"/>
 
-  <!-- Задняя крышка кейса -->
-  <g filter="url(#drop)">
-    <path d="M 396 566 L 440 306 Q 448 268 486 262 L 714 262 Q 752 268 760 306 L 804 566 Z" fill="url(#navyLid)" stroke="url(#trim)" stroke-width="14" stroke-linejoin="round"/>
-    <path d="M 432 540 L 466 318 Q 470 298 494 294 L 706 294 Q 730 298 734 318 L 768 540 Z" fill="#0a1535" opacity=".72"/>
-    <path d="M 448 524 L 476 336 Q 480 318 500 314 L 700 314 Q 720 318 724 336 L 752 524 Z" fill="none" stroke="#f3c455" stroke-width="3" opacity=".5"/>
-    <path d="M 600 300 L 634 342 L 600 384 L 566 342 Z" fill="url(#trim)" opacity=".9"/>
-    <path d="M 600 316 L 618 342 L 600 368 L 582 342 Z" fill="#1a2f63"/>
-    <circle cx="472" cy="360" r="7" fill="#ffe08a" opacity=".8"/>
-    <circle cx="728" cy="360" r="7" fill="#ffe08a" opacity=".8"/>
-    <circle cx="450" cy="500" r="6" fill="#ffe08a" opacity=".7"/>
-    <circle cx="750" cy="500" r="6" fill="#ffe08a" opacity=".7"/>
-  </g>
+  <!-- верхняя грань -->
+  <path d="M 288 468 L 912 468 Q 922 468 926 478 L 992 566 Q 998 577 986 577 L 214 577 Q 202 577 208 566 L 274 478 Q 278 468 288 468 Z" fill="url(#boxTop)"/>
+  <path d="M 288 468 L 912 468 Q 922 468 926 478 L 934 492 L 266 492 Z" fill="#ffd0c9" opacity=".28"/>
 
-  <!-- Свечение изнутри -->
-  <ellipse cx="600" cy="558" rx="215" ry="74" fill="#ffdd73" opacity=".9" filter="url(#soft)"/>
-  <ellipse cx="600" cy="560" rx="150" ry="42" fill="#fff6cf"/>
+  <!-- передняя грань -->
+  <g clip-path="url(#boxFrontClip)">
+    <rect x="212" y="576" width="776" height="242" fill="url(#boxFront)"/>
+    <rect x="212" y="576" width="776" height="242" fill="url(#stripes)"/>
+    <rect x="212" y="576" width="776" height="242" fill="url(#boxSide)"/>
+    <!-- блик по верху -->
+    <rect x="212" y="576" width="776" height="7" fill="#ffb3a8" opacity=".55"/>
+    <!-- тёплое свечение снизу от гирлянды -->
+    <rect x="212" y="700" width="776" height="118" fill="url(#boxGlow)"/>
 
-  <!-- Тень под кейсом -->
-  <ellipse cx="600" cy="824" rx="290" ry="30" fill="#02050c" opacity=".6" filter="url(#soft)"/>
+    <!-- вертикальная лента на передней грани -->
+    <rect x="900" y="576" width="36" height="246" fill="url(#goldV)"/>
+    <rect x="900" y="576" width="4" height="246" fill="#6b4206" opacity=".45"/>
+    <rect x="932" y="576" width="4" height="246" fill="#6b4206" opacity=".4"/>
 
-  <!-- Корпус кейса -->
-  <g filter="url(#drop)">
-    <rect x="380" y="566" width="440" height="234" rx="30" fill="url(#navy)" stroke="url(#trim)" stroke-width="12"/>
-    <path d="M 394 640 Q 600 676 806 640" fill="none" stroke="#0b1735" stroke-width="4" opacity=".5"/>
-    <rect x="424" y="562" width="38" height="230" rx="12" fill="url(#trim)" opacity=".95"/>
-    <rect x="738" y="562" width="38" height="230" rx="12" fill="url(#trim)" opacity=".95"/>
-    <g fill="#8d5c08" opacity=".85">
-      <circle cx="443" cy="596" r="5"/>
-      <circle cx="443" cy="668" r="5"/>
-      <circle cx="443" cy="742" r="5"/>
-      <circle cx="757" cy="596" r="5"/>
-      <circle cx="757" cy="668" r="5"/>
-      <circle cx="757" cy="742" r="5"/>
+    <!-- горизонтальная лента -->
+    <rect x="206" y="592" width="796" height="30" rx="6" fill="url(#goldH)"/>
+    <rect x="206" y="592" width="796" height="4" rx="2" fill="#fff8d2" opacity=".6"/>
+    <rect x="206" y="617" width="796" height="5" rx="2" fill="#6b4206" opacity=".5"/>
+    <!-- тень от ленты под ней -->
+    <rect x="206" y="624" width="796" height="8" fill="#3d0512" opacity=".28"/>
+
+    <!-- затемнение под надписью -->
+    <ellipse cx="612" cy="702" rx="300" ry="54" fill="#3a0510" opacity=".38" filter="url(#blur12)"/>
+
+    <!-- НАДПИСЬ -->
+    <g text-anchor="middle" font-family="'Arial Black','Segoe UI Black','Montserrat','Roboto',Arial,sans-serif" font-weight="900">
+      <text x="616" y="736" font-size="92" letter-spacing="1" textLength="532" lengthAdjust="spacingAndGlyphs" fill="#2c030c" opacity=".75" filter="url(#blur6)">Вальморов</text>
+      <text x="616" y="727" font-size="92" letter-spacing="1" textLength="532" lengthAdjust="spacingAndGlyphs" fill="#4a0a16">Вальморов</text>
+      <text x="612" y="719" font-size="92" letter-spacing="1" textLength="532" lengthAdjust="spacingAndGlyphs" fill="url(#textGold)" stroke="#fff6cf" stroke-opacity=".4" stroke-width="1.6" paint-order="stroke">Вальморов</text>
+      <path d="M 392 747 C 472 754 736 754 838 747" fill="none" stroke="#ffe08a" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+      <path d="M 440 761 C 516 766 690 766 794 761" fill="none" stroke="#ffcf5a" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>
     </g>
-    <g stroke="#fff1b5" stroke-width="2" opacity=".5">
-      <path d="M 434 580 V 770"/>
-      <path d="M 748 580 V 770"/>
+  </g>
+  <!-- вертикальная лента на верхней грани -->
+  <path d="M 862 471 L 896 471 L 936 577 L 900 577 Z" fill="url(#goldV)"/>
+  <path d="M 862 471 L 896 471 L 897 485 L 864 485 Z" fill="#fff3b8" opacity=".35"/>
+
+  <!-- ===================== СНЕЖНЫЙ ШАР ===================== -->
+  <!-- свечение вокруг шара -->
+  <ellipse cx="600" cy="300" rx="270" ry="254" fill="url(#globeGlow)"/>
+  <!-- тень на коробке -->
+  <ellipse cx="600" cy="516" rx="212" ry="26" fill="#3d0612" opacity=".6" filter="url(#blur12)"/>
+
+  <g clip-path="url(#globeClip)">
+    <!-- небо внутри шара -->
+    <rect x="370" y="80" width="460" height="450" fill="url(#globeSky)"/>
+    <!-- дальние снежинки -->
+    <g opacity=".55">
+      <circle cx="452" cy="190" r="4" fill="#fff"/>
+      <circle cx="500" cy="140" r="3" fill="#fff"/>
+      <circle cx="706" cy="150" r="4" fill="#fff"/>
+      <circle cx="760" cy="214" r="3" fill="#fff"/>
+      <circle cx="428" cy="300" r="3" fill="#fff"/>
+      <circle cx="778" cy="320" r="3.5" fill="#fff"/>
+      <circle cx="486" cy="246" r="2.5" fill="#fff"/>
+      <circle cx="726" cy="262" r="2.5" fill="#fff"/>
     </g>
-    <!-- Уголки -->
-    <path d="M 380 752 Q 380 800 428 800 L 452 800 L 452 778 L 432 778 Q 402 778 402 750 Z" fill="url(#trim)"/>
-    <path d="M 820 752 Q 820 800 772 800 L 748 800 L 748 778 L 768 778 Q 798 778 798 750 Z" fill="url(#trim)"/>
-    <!-- Золотая окантовка сверху -->
-    <rect x="364" y="544" width="472" height="46" rx="20" fill="url(#trim)"/>
-    <rect x="364" y="544" width="472" height="46" rx="20" fill="none" stroke="#fff4bf" stroke-width="2" opacity=".55"/>
-    <path d="M 392 562 H 808" stroke="#8a5b0a" stroke-width="3" opacity=".45" stroke-linecap="round"/>
+    <!-- снежные холмы внутри -->
+    <ellipse cx="600" cy="486" rx="240" ry="74" fill="url(#snowIn)"/>
+    <ellipse cx="510" cy="498" rx="120" ry="36" fill="#fff" opacity=".85"/>
+    <ellipse cx="700" cy="502" rx="110" ry="32" fill="#fff" opacity=".7"/>
 
-    <!-- Замок -->
-    <path d="M 560 552 Q 600 528 640 552 L 644 576 Q 600 594 556 576 Z" fill="url(#trim)"/>
-    <rect x="558" y="566" width="84" height="96" rx="16" fill="url(#trim)" stroke="#8a5b0a" stroke-width="3"/>
-    <rect x="568" y="576" width="64" height="76" rx="10" fill="#101f44" opacity=".9"/>
-    <circle cx="600" cy="604" r="10" fill="#ffd766"/>
-    <path d="M 596 610 L 592 634 H 608 L 604 610 Z" fill="#ffd766"/>
-    <circle cx="600" cy="604" r="4" fill="#6b4504"/>
+    <!-- ёлка: ствол -->
+    <rect x="584" y="430" width="32" height="52" rx="7" fill="#6b3d1e"/>
+    <rect x="584" y="430" width="10" height="52" rx="5" fill="#8a552c"/>
 
-    <!-- Табличка с названием -->
-    <rect x="466" y="686" width="268" height="66" rx="16" fill="url(#plaque)" stroke="url(#trim)" stroke-width="5"/>
-    <rect x="474" y="694" width="252" height="50" rx="11" fill="none" stroke="#f3c455" stroke-width="1.5" opacity=".45"/>
-    <text x="600" y="731" text-anchor="middle" font-family="'Segoe UI', Arial, sans-serif" font-size="31" font-weight="900" fill="#ffd866" letter-spacing="3.5">ВАЛЬМОРОВ</text>
+    <!-- ярус 1 -->
+    <path d="M 600 148 C 585 182 559 218 548 245 C 571 259 629 259 652 245 C 641 218 615 182 600 148 Z" fill="url(#treeGrad)"/>
+    <path d="M 548 245 C 571 259 629 259 652 245" fill="none" stroke="#6fd287" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 600 148 C 594 165 584 190 576 212 L 590 205 C 595 188 600 172 600 148 Z" fill="url(#treeLight)"/>
+    <!-- ярус 2 -->
+    <path d="M 600 215 C 575 251 531 290 512 318 C 552 332 648 332 688 318 C 669 290 625 251 600 215 Z" fill="url(#treeGrad)"/>
+    <path d="M 512 318 C 552 332 648 332 688 318" fill="none" stroke="#6fd287" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 600 215 C 588 243 566 274 544 298 L 562 292 C 578 270 594 245 600 215 Z" fill="url(#treeLight)"/>
+    <!-- ярус 3 -->
+    <path d="M 600 285 C 566 322 506 360 480 390 C 534 404 666 404 720 390 C 694 360 634 322 600 285 Z" fill="url(#treeGrad)"/>
+    <path d="M 480 390 C 534 404 666 404 720 390" fill="none" stroke="#6fd287" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 600 285 C 580 320 536 356 506 380 L 528 376 C 554 352 586 320 600 285 Z" fill="url(#treeLight)"/>
+    <!-- ярус 4 -->
+    <path d="M 600 355 C 558 392 483 426 450 462 C 517 476 683 476 750 462 C 717 426 642 392 600 355 Z" fill="url(#treeGrad)"/>
+    <path d="M 450 462 C 517 476 683 476 750 462" fill="none" stroke="#6fd287" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 600 355 C 572 392 510 428 474 452 L 500 450 C 532 428 582 395 600 355 Z" fill="url(#treeLight)"/>
+
+    <!-- снег на лапах -->
+    <g fill="#fff">
+      <ellipse cx="562" cy="244" rx="20" ry="8" opacity=".96"/>
+      <ellipse cx="636" cy="246" rx="17" ry="7" opacity=".92"/>
+      <ellipse cx="526" cy="316" rx="24" ry="9" opacity=".96"/>
+      <ellipse cx="604" cy="322" rx="18" ry="7" opacity=".88"/>
+      <ellipse cx="670" cy="316" rx="22" ry="8" opacity=".94"/>
+      <ellipse cx="498" cy="386" rx="26" ry="10" opacity=".96"/>
+      <ellipse cx="602" cy="394" rx="22" ry="8" opacity=".88"/>
+      <ellipse cx="698" cy="386" rx="26" ry="10" opacity=".94"/>
+      <ellipse cx="476" cy="456" rx="25" ry="9" opacity=".95"/>
+      <ellipse cx="576" cy="462" rx="24" ry="9" opacity=".9"/>
+      <ellipse cx="676" cy="460" rx="26" ry="10" opacity=".92"/>
+      <ellipse cx="726" cy="454" rx="20" ry="8" opacity=".95"/>
+    </g>
+
+    <!-- игрушки -->
+    <circle cx="574" cy="226" r="14" fill="url(#gRed)"/><circle cx="569.5" cy="220.5" r="4" fill="#fff" opacity=".75"/>
+    <circle cx="624" cy="222" r="12" fill="url(#gGold)"/><circle cx="620.5" cy="217.5" r="3.5" fill="#fff" opacity=".8"/>
+    <circle cx="600" cy="186" r="10" fill="url(#gBlue)"/><circle cx="597" cy="183" r="3" fill="#fff" opacity=".8"/>
+
+    <circle cx="588" cy="262" r="12" fill="url(#gRed)"/><circle cx="584.5" cy="257.5" r="3.5" fill="#fff" opacity=".75"/>
+    <circle cx="566" cy="296" r="13" fill="url(#gGold)"/><circle cx="562" cy="291" r="4" fill="#fff" opacity=".8"/>
+    <circle cx="642" cy="300" r="12" fill="url(#gBlue)"/><circle cx="638.5" cy="295.5" r="3.5" fill="#fff" opacity=".8"/>
+    <circle cx="612" cy="280" r="9" fill="url(#gSilver)"/><circle cx="609.5" cy="277" r="2.8" fill="#fff" opacity=".9"/>
+
+    <circle cx="556" cy="342" r="12" fill="url(#gGold)"/><circle cx="552.5" cy="337.5" r="3.5" fill="#fff" opacity=".8"/>
+    <circle cx="616" cy="330" r="13" fill="url(#gRed)"/><circle cx="612" cy="325" r="4" fill="#fff" opacity=".75"/>
+    <circle cx="650" cy="360" r="12" fill="url(#gBlue)"/><circle cx="646.5" cy="355.5" r="3.5" fill="#fff" opacity=".8"/>
+    <circle cx="534" cy="372" r="11" fill="url(#gRed)"/><circle cx="531" cy="368" r="3.3" fill="#fff" opacity=".75"/>
+    <circle cx="678" cy="378" r="10" fill="url(#gGold)"/><circle cx="675" cy="374.5" r="3" fill="#fff" opacity=".8"/>
+
+    <circle cx="552" cy="420" r="13" fill="url(#gRed)"/><circle cx="548" cy="415" r="4" fill="#fff" opacity=".75"/>
+    <circle cx="620" cy="410" r="13" fill="url(#gBlue)"/><circle cx="616" cy="405" r="4" fill="#fff" opacity=".8"/>
+    <circle cx="668" cy="432" r="14" fill="url(#gGold)"/><circle cx="663.5" cy="426.5" r="4" fill="#fff" opacity=".85"/>
+    <circle cx="506" cy="448" r="12" fill="url(#gBlue)"/><circle cx="502.5" cy="443.5" r="3.5" fill="#fff" opacity=".8"/>
+    <circle cx="712" cy="446" r="12" fill="url(#gRed)"/><circle cx="708.5" cy="441.5" r="3.5" fill="#fff" opacity=".75"/>
+    <circle cx="588" cy="442" r="11" fill="url(#gGold)"/><circle cx="585" cy="438" r="3.2" fill="#fff" opacity=".8"/>
+    <circle cx="630" cy="452" r="9" fill="url(#gSilver)"/><circle cx="627.5" cy="449" r="2.8" fill="#fff" opacity=".9"/>
+
+    <!-- золотые бусины-гирлянда -->
+    <g fill="#ffe082">
+      <circle cx="590" cy="170" r="3"/><circle cx="582" cy="196" r="3"/><circle cx="570" cy="216" r="3"/>
+      <circle cx="556" cy="262" r="3.2"/><circle cx="544" cy="284" r="3.2"/><circle cx="534" cy="304" r="3.2"/>
+      <circle cx="660" cy="268" r="3.2"/><circle cx="672" cy="288" r="3.2"/><circle cx="682" cy="306" r="3.2"/>
+      <circle cx="520" cy="344" r="3.4"/><circle cx="506" cy="366" r="3.4"/><circle cx="654" cy="336" r="3.4"/><circle cx="668" cy="352" r="3.4"/>
+      <circle cx="494" cy="414" r="3.6"/><circle cx="482" cy="438" r="3.6"/><circle cx="692" cy="412" r="3.6"/><circle cx="706" cy="432" r="3.6"/>
+    </g>
+
+    <!-- подарки под ёлкой -->
+    <g>
+      <rect x="516" y="452" width="46" height="36" rx="6" fill="url(#giftRed)"/>
+      <rect x="536" y="452" width="7" height="36" fill="url(#goldV)"/>
+      <rect x="516" y="464" width="46" height="6" fill="url(#goldH)"/>
+      <path d="M 539 452 C 530 438 520 442 526 452 Z M 539 452 C 548 438 558 442 552 452 Z" fill="url(#bowGold)"/>
+      <rect x="654" y="462" width="40" height="30" rx="6" fill="url(#gGold)"/>
+      <rect x="671" y="462" width="6" height="30" fill="#c22a3a"/>
+      <rect x="654" y="472" width="40" height="5" fill="#c22a3a"/>
+    </g>
+
+    <!-- сугроб у основания ёлки -->
+    <ellipse cx="600" cy="486" rx="168" ry="30" fill="#ffffff"/>
+    <ellipse cx="600" cy="500" rx="196" ry="30" fill="#eef6fd"/>
+    <ellipse cx="600" cy="512" rx="212" ry="26" fill="#d6e8f8"/>
+
+    <!-- звезда на макушке -->
+    <g filter="url(#glow)">
+      <path d="M 600 84 L 609.5 105.5 L 633 108 L 615.5 123.5 L 620.5 146.5 L 600 134.5 L 579.5 146.5 L 584.5 123.5 L 567 108 L 590.5 105.5 Z" fill="url(#gGold)" stroke="#fff3b8" stroke-width="2" stroke-linejoin="round"/>
+      <circle cx="597" cy="116" r="4" fill="#fff" opacity=".85"/>
+    </g>
+
+    <!-- снежинки внутри шара -->
+    <g opacity=".9">
+      <use href="#flake" x="470" y="250" transform="scale(1)"/>
+      <use href="#flake" x="716" y="216" transform="scale(1)"/>
+      <use href="#flake" x="436" y="380" transform="scale(1)"/>
+      <use href="#flake" x="762" y="372" transform="scale(1)"/>
+      <use href="#flake" x="520" y="130" transform="scale(1)"/>
+      <use href="#flake" x="690" y="128" transform="scale(1)"/>
+      <use href="#flake" x="472" y="330" transform="scale(1)"/>
+      <use href="#flake" x="742" y="300" transform="scale(1)"/>
+    </g>
+    <g fill="#fff" opacity=".85">
+      <circle cx="448" cy="150" r="4"/><circle cx="660" cy="168" r="3"/><circle cx="540" cy="118" r="3"/>
+      <circle cx="752" cy="260" r="3.5"/><circle cx="420" cy="270" r="3.5"/><circle cx="432" cy="432" r="4"/>
+      <circle cx="772" cy="418" r="3"/><circle cx="504" cy="368" r="3"/>
+    </g>
+
+    <!-- затемнение краёв стекла -->
+    <ellipse cx="600" cy="300" rx="221" ry="211" fill="url(#glassTint)"/>
   </g>
 
-  <!-- Монеты и камни, вылетающие из кейса -->
-  <g filter="url(#glow)">
-    <use href="#gemBlue" transform="translate(450 148) rotate(-14) scale(.72)"/>
-    <use href="#gemPink" transform="translate(792 132) rotate(18) scale(.66)"/>
-    <use href="#gemPink" transform="translate(1000 348) rotate(10) scale(.5)"/>
-    <use href="#gemBlue" transform="translate(170 556) rotate(-20) scale(.48)"/>
+  <!-- ободок шара -->
+  <ellipse cx="600" cy="300" rx="222" ry="212" fill="none" stroke="url(#rimGrad)" stroke-width="13"/>
+  <ellipse cx="600" cy="300" rx="229" ry="219" fill="none" stroke="#d8f1ff" stroke-opacity=".3" stroke-width="3"/>
+  <ellipse cx="600" cy="300" rx="215" ry="205" fill="none" stroke="#4f7ea0" stroke-opacity=".35" stroke-width="2"/>
+
+  <!-- блики на стекле -->
+  <path d="M 404 300 A 200 190 0 0 1 540 116" fill="none" stroke="#ffffff" stroke-width="14" stroke-linecap="round" opacity=".82"/>
+  <path d="M 566 105 A 202 192 0 0 1 638 108" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity=".5"/>
+  <ellipse cx="430" cy="196" rx="10" ry="21" transform="rotate(34 430 196)" fill="#ffffff" opacity=".85"/>
+  <path d="M 766 410 A 206 196 0 0 0 790 340" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity=".28"/>
+  <use href="#spark" x="792" y="128" transform="scale(1)"/>
+  <use href="#spark" x="386" y="190"/>
+  <path d="M 700 88 l 6 18 l 18 6 l -18 6 l -6 18 l -6 -18 l -18 -6 l 18 -6 Z" fill="#fff6cf" opacity=".85"/>
+
+  <!-- ===================== СУГРОБ НА КОРОБКЕ ===================== -->
+  <path d="M 214 577 C 244 562 298 554 360 554 C 420 554 462 542 520 537 C 560 534 582 527 600 527 C 625 527 652 535 692 538 C 750 542 800 550 862 549 C 912 548 954 558 986 577 Z" fill="url(#snowFront)"/>
+  <ellipse cx="600" cy="524" rx="206" ry="21" fill="#ffffff"/>
+  <ellipse cx="430" cy="556" rx="92" ry="15" fill="#ffffff" opacity=".92"/>
+  <ellipse cx="772" cy="552" rx="86" ry="14" fill="#ffffff" opacity=".92"/>
+  <path d="M 300 569 C 360 558 430 561 500 564 C 560 567 660 567 730 560 C 800 554 872 558 928 570" fill="none" stroke="#c3dbf2" stroke-width="4" stroke-linecap="round" opacity=".65"/>
+
+  <!-- ===================== ОЛЕНЬ, БАНТ, ПОДАРОК НА КОРОБКЕ ===================== -->
+  <!-- олень -->
+  <g transform="translate(-6 16)">
+    <ellipse cx="836" cy="520" rx="34" ry="26" fill="#9a5a2e"/>
+    <ellipse cx="826" cy="527" rx="18" ry="14" fill="#d9a36b"/>
+    <circle cx="812" cy="526" r="7" fill="#3b2314"/>
+    <circle cx="822" cy="512" r="4" fill="#2a160c"/><circle cx="823.5" cy="510.5" r="1.4" fill="#fff"/>
+    <path d="M 846 500 C 856 490 866 494 860 504 Z" fill="#8a4d24"/>
+    <!-- рога -->
+    <g fill="none" stroke="#6b3d1e" stroke-width="6" stroke-linecap="round">
+      <path d="M 842 502 C 844 484 840 470 832 460"/>
+      <path d="M 841 480 C 848 474 852 468 852 460"/>
+      <path d="M 834 490 C 826 484 820 480 814 480"/>
+      <path d="M 852 506 C 860 492 866 480 864 466"/>
+      <path d="M 862 486 C 868 482 874 480 880 480"/>
+      <path d="M 856 496 C 864 494 870 494 876 496"/>
+    </g>
+    <!-- снег на голове -->
+    <ellipse cx="848" cy="506" rx="12" ry="5" fill="#fff" opacity=".9"/>
   </g>
 
-  <g filter="url(#drop)">
-    <use href="#coinGoldStar" transform="translate(232 486) rotate(-24) scale(.7)"/>
-    <use href="#coinGoldStar" transform="translate(742 306) rotate(16) scale(.52)"/>
-    <use href="#coinTon" transform="translate(984 478) rotate(22) scale(.68)"/>
-    <use href="#coinGram" transform="translate(332 276) rotate(-16) scale(1)"/>
-    <use href="#coinTon" transform="translate(872 258) rotate(14) scale(.98)"/>
-    <use href="#coinGram" transform="translate(600 170) rotate(8) scale(.76)"/>
-    <use href="#gemBlue" transform="translate(626 402) rotate(10) scale(.82)"/>
+  <!-- бант -->
+  <g transform="translate(-14 26)">
+    <path d="M 930 414 C 902 458 878 494 846 522 L 884 534 C 906 502 924 462 938 420 Z" fill="url(#bowGold)" stroke="#9a640c" stroke-width="2"/>
+    <path d="M 938 414 C 958 458 984 488 1016 512 L 982 530 C 954 500 940 462 930 420 Z" fill="url(#bowGold)" stroke="#9a640c" stroke-width="2"/>
+    <path d="M 926 408 C 874 352 812 360 822 404 C 830 442 890 434 926 408 Z" fill="url(#bowGold)" stroke="#9a640c" stroke-width="2.5"/>
+    <path d="M 934 408 C 986 352 1048 360 1038 404 C 1030 442 970 434 934 408 Z" fill="url(#bowGold)" stroke="#9a640c" stroke-width="2.5"/>
+    <path d="M 916 404 C 884 376 846 376 840 396 C 846 418 886 420 916 406 Z" fill="#b97e12" opacity=".55"/>
+    <path d="M 944 404 C 976 376 1014 376 1020 396 C 1014 418 974 420 944 406 Z" fill="#b97e12" opacity=".55"/>
+    <path d="M 876 372 C 898 366 918 380 926 396" fill="none" stroke="#fff6cf" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+    <path d="M 984 372 C 962 366 942 380 934 396" fill="none" stroke="#fff6cf" stroke-width="5" stroke-linecap="round" opacity=".6"/>
+    <rect x="910" y="392" width="40" height="36" rx="13" fill="url(#bowGold)" stroke="#9a640c" stroke-width="2.5"/>
+    <ellipse cx="924" cy="402" rx="9" ry="6" fill="#fff3b8" opacity=".65"/>
   </g>
 
-  <!-- Искры и блёстки -->
-  <g filter="url(#glow)">
-    <use href="#spark" transform="translate(278 156) scale(1.1)"/>
-    <use href="#spark" transform="translate(948 142) scale(.9)"/>
-    <use href="#spark" transform="translate(704 112) scale(.7)"/>
-    <use href="#spark" transform="translate(420 386) scale(.75)"/>
-    <use href="#spark" transform="translate(1064 250) scale(.65)"/>
-    <use href="#spark" transform="translate(148 380) scale(.8)"/>
-    <use href="#spark" transform="translate(866 384) scale(.6)"/>
-    <use href="#spark" transform="translate(246 620) scale(.7)"/>
-    <use href="#spark" transform="translate(980 600) scale(.75)"/>
+  <!-- зелёный подарок с красной лентой -->
+  <g transform="translate(978 556) rotate(-7)">
+    <ellipse cx="6" cy="34" rx="66" ry="14" fill="#3d0612" opacity=".4" filter="url(#blur6)"/>
+    <rect x="-60" y="-56" width="120" height="92" rx="10" fill="url(#giftGreen)"/>
+    <g fill="#ffe082" opacity=".55">
+      <circle cx="-38" cy="-36" r="3"/><circle cx="-14" cy="-18" r="3"/><circle cx="22" cy="-38" r="3"/>
+      <circle cx="42" cy="-12" r="3"/><circle cx="-34" cy="8" r="3"/><circle cx="14" cy="16" r="3"/><circle cx="44" cy="20" r="3"/>
+    </g>
+    <rect x="-66" y="-66" width="132" height="28" rx="9" fill="#3fbd6d"/>
+    <rect x="-66" y="-52" width="132" height="6" fill="#0e6635" opacity=".45"/>
+    <rect x="-11" y="-66" width="22" height="102" fill="url(#redRibbon)"/>
+    <rect x="-60" y="-40" width="120" height="17" fill="url(#redRibbon)"/>
+    <path d="M 0 -66 C -30 -96 -58 -84 -40 -66 Z" fill="url(#redRibbon)"/>
+    <path d="M 0 -66 C 30 -96 58 -84 40 -66 Z" fill="url(#redRibbon)"/>
+    <circle cx="0" cy="-66" r="11" fill="#ff5d6c"/>
+    <ellipse cx="-62" cy="-30" rx="6" ry="18" fill="#fff" opacity=".25"/>
   </g>
-  <g opacity=".85">
-    <rect x="520" y="70" width="10" height="22" rx="3" fill="#ffd95e" transform="rotate(28 525 81)"/>
-    <rect x="760" y="66" width="9" height="20" rx="3" fill="#6cdcff" transform="rotate(-32 764 76)"/>
-    <rect x="380" y="72" width="9" height="19" rx="3" fill="#ff8cc6" transform="rotate(44 384 81)"/>
-    <rect x="1070" y="520" width="9" height="20" rx="3" fill="#ffd95e" transform="rotate(-20 1074 530)"/>
-    <rect x="110" y="240" width="9" height="20" rx="3" fill="#6cdcff" transform="rotate(32 114 250)"/>
-    <circle cx="290" cy="700" r="6" fill="#ffd95e"/>
-    <circle cx="930" cy="716" r="5" fill="#6cdcff"/>
-    <circle cx="650" cy="356" r="4" fill="#fff3c4"/>
-    <circle cx="520" cy="300" r="4" fill="#fff3c4"/>
+
+  <!-- колокольчик -->
+  <g transform="translate(800 548)">
+    <ellipse cx="0" cy="18" rx="20" ry="6" fill="#3d0612" opacity=".4" filter="url(#blur6)"/>
+    <path d="M -16 12 C -18 -4 -10 -18 0 -20 C 10 -18 18 -4 16 12 Z" fill="url(#goldRing)"/>
+    <rect x="-19" y="10" width="38" height="8" rx="4" fill="#f6c94a"/>
+    <circle cx="0" cy="21" r="5" fill="#b97e12"/>
+    <ellipse cx="-7" cy="-4" rx="3.5" ry="8" fill="#fff" opacity=".65"/>
   </g>
+
+  <!-- ===================== ЛЕДЕНЕЦ ===================== -->
+  <g>
+    <path d="M 300 706 L 322 560 C 326 516 282 500 264 534 C 257 548 262 562 274 566" fill="none" stroke="#3d0612" stroke-width="36" stroke-linecap="round" opacity=".35" transform="translate(8 10)" filter="url(#blur6)"/>
+    <path d="M 300 706 L 322 560 C 326 516 282 500 264 534 C 257 548 262 562 274 566" fill="none" stroke="#fff6f2" stroke-width="30" stroke-linecap="round"/>
+    <path d="M 300 706 L 322 560 C 326 516 282 500 264 534 C 257 548 262 562 274 566" fill="none" stroke="#e5384d" stroke-width="30" stroke-dasharray="17 23" stroke-linecap="butt"/>
+    <path d="M 302 700 L 322 560 C 325 522 288 506 270 530" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity=".5"/>
+  </g>
+
+  <!-- ===================== ПЕРЕДНИЙ СНЕГ ===================== -->
+  <path d="M 0 900 L 0 848 C 80 822 180 808 300 814 C 400 800 520 806 600 812 C 700 800 820 804 940 816 C 1040 808 1130 824 1200 850 L 1200 900 Z" fill="url(#snowFront)"/>
+  <ellipse cx="160" cy="872" rx="150" ry="38" fill="#ffffff"/>
+  <ellipse cx="1050" cy="872" rx="150" ry="36" fill="#ffffff"/>
+  <ellipse cx="600" cy="884" rx="330" ry="34" fill="#ffffff" opacity=".92"/>
+  <path d="M 60 880 C 200 858 360 868 520 876 C 700 884 880 866 1060 876 C 1110 878 1150 882 1190 888" fill="none" stroke="#b8d3ee" stroke-width="5" stroke-linecap="round" opacity=".65"/>
+  <path d="M 0 900 L 0 884 C 140 868 300 878 440 882 C 600 888 780 876 940 882 C 1050 876 1140 880 1200 888 L 1200 900 Z" fill="#ffffff" opacity=".8"/>
+
+  <!-- тени под игрушками -->
+  <ellipse cx="186" cy="872" rx="158" ry="8" fill="#5a7ea6" opacity=".35" filter="url(#blur6)"/>
+  <ellipse cx="912" cy="852" rx="96" ry="8" fill="#5a7ea6" opacity=".35" filter="url(#blur6)"/>
+
+  <!-- ===================== ПОЕЗД ===================== -->
+  <g transform="translate(-6 172) scale(0.82)">
+    <!-- дымок -->
+    <g fill="#ffffff" opacity=".75">
+      <circle cx="128" cy="620" r="10"/><circle cx="158" cy="600" r="14"/><circle cx="192" cy="584" r="11"/><circle cx="222" cy="570" r="7" opacity=".7"/>
+    </g>
+    <!-- задние колёса -->
+    <circle cx="345" cy="818" r="26" fill="#131c33" stroke="#0b1120" stroke-width="4"/>
+    <circle cx="345" cy="818" r="16" fill="none" stroke="#f2bb3c" stroke-width="5"/>
+    <circle cx="345" cy="818" r="6" fill="#f2bb3c"/>
+    <!-- рама -->
+    <path d="M 92 784 L 378 784 L 390 806 L 84 806 Z" fill="#131c33"/>
+    <rect x="92" y="790" width="292" height="5" fill="url(#goldH)" opacity=".9"/>
+    <!-- котёл -->
+    <rect x="96" y="692" width="192" height="90" rx="42" fill="url(#trainBody)"/>
+    <rect x="96" y="692" width="192" height="90" rx="42" fill="none" stroke="#0a1226" stroke-width="3"/>
+    <ellipse cx="196" cy="712" rx="78" ry="14" fill="#4d6aa3" opacity=".45"/>
+    <!-- золотые обручи -->
+    <rect x="132" y="692" width="13" height="90" fill="url(#goldV)"/>
+    <rect x="236" y="692" width="13" height="90" fill="url(#goldV)"/>
+    <circle cx="196" cy="760" r="9" fill="#f2bb3c"/>
+    <!-- труба -->
+    <rect x="140" y="642" width="30" height="56" rx="7" fill="#16233f"/>
+    <rect x="130" y="632" width="50" height="17" rx="8" fill="url(#goldH)"/>
+    <ellipse cx="155" cy="630" rx="27" ry="9" fill="#ffffff"/>
+    <!-- колпак -->
+    <path d="M 186 692 C 186 672 224 672 224 692 Z" fill="url(#goldH)"/>
+    <!-- фара -->
+    <circle cx="112" cy="740" r="30" fill="#ffd45e" opacity=".35" filter="url(#blur6)"/>
+    <circle cx="112" cy="740" r="22" fill="url(#goldRing)" stroke="#8f5a08" stroke-width="3"/>
+    <circle cx="112" cy="740" r="14" fill="#fff6c4"/>
+    <circle cx="108" cy="735" r="5" fill="#ffffff"/>
+    <!-- будка -->
+    <rect x="272" y="660" width="112" height="124" rx="12" fill="url(#trainCabin)"/>
+    <rect x="272" y="660" width="112" height="124" rx="12" fill="none" stroke="#0a1226" stroke-width="3"/>
+    <rect x="282" y="646" width="124" height="22" rx="9" fill="#101a30"/>
+    <path d="M 280 652 C 296 640 316 642 330 648 C 350 640 376 640 398 652 L 396 656 L 282 656 Z" fill="#ffffff"/>
+    <rect x="292" y="686" width="52" height="46" rx="9" fill="#ffd980"/>
+    <rect x="292" y="686" width="52" height="46" rx="9" fill="none" stroke="url(#goldRing)" stroke-width="5"/>
+    <path d="M 318 686 V 732 M 292 709 H 344" stroke="url(#goldV)" stroke-width="4"/>
+    <rect x="292" y="744" width="52" height="8" rx="4" fill="url(#goldH)"/>
+    <!-- снег на котле и будке -->
+    <path d="M 176 696 C 190 684 212 684 230 692 C 250 684 274 686 286 696 L 286 702 L 176 702 Z" fill="#ffffff"/>
+    <ellipse cx="262" cy="676" rx="12" ry="6" fill="#fff" opacity=".9"/>
+    <!-- колёса -->
+    <circle cx="258" cy="810" r="42" fill="#131c33" stroke="#0b1120" stroke-width="5"/>
+    <circle cx="258" cy="810" r="31" fill="none" stroke="#f2bb3c" stroke-width="6"/>
+    <g stroke="#f2bb3c" stroke-width="5" stroke-linecap="round">
+      <path d="M 258 784 V 836 M 232 810 H 284 M 240 792 L 276 828 M 276 792 L 240 828"/>
+    </g>
+    <circle cx="258" cy="810" r="10" fill="#f2bb3c" stroke="#8f5a08" stroke-width="3"/>
+    <circle cx="140" cy="826" r="27" fill="#131c33" stroke="#0b1120" stroke-width="5"/>
+    <circle cx="140" cy="826" r="17" fill="none" stroke="#f2bb3c" stroke-width="5"/>
+    <circle cx="140" cy="826" r="6" fill="#f2bb3c"/>
+    <!-- шатун -->
+    <path d="M 258 810 L 345 818" stroke="#f6c94a" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="258" cy="810" r="6" fill="#fff3b8"/>
+    <!-- передний снегозащитник -->
+    <path d="M 84 806 L 56 840 L 96 840 Z" fill="url(#goldH)"/>
+    <path d="M 56 840 L 96 840 L 96 832 L 72 832 Z" fill="#c98c1a"/>
+  </g>
+
+  <!-- ===================== САНТА С ПОДАРКОМ ===================== -->
+  <g>
+    <!-- сапоги -->
+    <rect x="858" y="822" width="46" height="30" rx="13" fill="#22375f"/>
+    <rect x="912" y="822" width="46" height="30" rx="13" fill="#22375f"/>
+    <!-- пола шубы -->
+    <path d="M 836 762 Q 836 728 870 722 L 948 722 Q 982 728 982 762 L 992 832 Q 912 852 832 832 Z" fill="url(#santaCoat)"/>
+    <path d="M 836 762 Q 836 740 852 730 L 852 840 L 832 832 Z" fill="#ffffff" opacity=".14"/>
+    <!-- белая опушка снизу -->
+    <path d="M 830 820 Q 912 842 994 820 L 996 844 Q 912 864 828 844 Z" fill="#f7fbff"/>
+    <path d="M 832 838 Q 912 856 992 838" fill="none" stroke="#bcd6ee" stroke-width="4" opacity=".7"/>
+    <!-- центральная опушка -->
+    <rect x="898" y="716" width="26" height="112" rx="12" fill="#f7fbff"/>
+    <!-- голова -->
+    <circle cx="912" cy="690" r="35" fill="#ffd7b5"/>
+    <circle cx="895" cy="700" r="7" fill="#ff9e8f" opacity=".55"/>
+    <circle cx="929" cy="700" r="7" fill="#ff9e8f" opacity=".55"/>
+    <circle cx="898" cy="686" r="4" fill="#33243a"/><circle cx="899.5" cy="684.5" r="1.4" fill="#fff"/>
+    <circle cx="926" cy="686" r="4" fill="#33243a"/><circle cx="927.5" cy="684.5" r="1.4" fill="#fff"/>
+    <circle cx="912" cy="696" r="6" fill="#f2a17e"/>
+    <!-- борода -->
+    <path d="M 872 696 Q 880 744 912 752 Q 944 744 952 696 Q 940 716 912 712 Q 884 716 872 696 Z" fill="#ffffff"/>
+    <path d="M 888 706 Q 900 722 912 712 Q 924 722 936 706 Q 926 732 912 736 Q 898 732 888 706 Z" fill="#f2f8ff"/>
+    <!-- усы -->
+    <ellipse cx="900" cy="703" rx="15" ry="8" transform="rotate(-12 900 703)" fill="#ffffff"/>
+    <ellipse cx="924" cy="703" rx="15" ry="8" transform="rotate(12 924 703)" fill="#ffffff"/>
+    <!-- шапка -->
+    <path d="M 876 672 Q 888 630 922 634 Q 950 640 948 676 Z" fill="#5aa7e0"/>
+    <path d="M 878 672 Q 890 640 914 636 Q 900 650 894 674 Z" fill="#9bd6f7" opacity=".7"/>
+    <rect x="868" y="664" width="88" height="20" rx="10" fill="#f7fbff"/>
+    <circle cx="950" cy="634" r="14" fill="#ffffff"/>
+    <circle cx="946" cy="630" r="4" fill="#d9ebfa"/>
+    <path d="M 910 646 l 4 9 l 10 1 l -7.5 6.5 l 2 9.5 l -8.5 -5.5 l -8.5 5.5 l 2 -9.5 l -7.5 -6.5 l 10 -1 Z" fill="#ffe082"/>
+    <!-- рукава -->
+    <path d="M 850 748 L 838 790" stroke="#5aa5dd" stroke-width="34" stroke-linecap="round"/>
+    <path d="M 974 748 L 986 790" stroke="#5aa5dd" stroke-width="34" stroke-linecap="round"/>
+    <!-- подарок в руках -->
+    <ellipse cx="912" cy="798" rx="62" ry="14" fill="#1c3a66" opacity=".3" filter="url(#blur6)"/>
+    <rect x="860" y="752" width="104" height="76" rx="9" fill="url(#giftRed)"/>
+    <rect x="860" y="752" width="104" height="76" rx="9" fill="none" stroke="#7c0a1c" stroke-width="2.5"/>
+    <rect x="903" y="752" width="18" height="76" fill="url(#goldV)"/>
+    <rect x="860" y="782" width="104" height="15" fill="url(#goldH)"/>
+    <path d="M 912 752 C 884 724 862 736 878 752 Z" fill="url(#bowGold)"/>
+    <path d="M 912 752 C 940 724 962 736 946 752 Z" fill="url(#bowGold)"/>
+    <circle cx="912" cy="752" r="10" fill="#ffd45e" stroke="#a2680b" stroke-width="2"/>
+    <ellipse cx="880" cy="768" rx="6" ry="12" fill="#fff" opacity=".22"/>
+    <!-- варежки -->
+    <circle cx="840" cy="794" r="16" fill="#f7fbff"/>
+    <circle cx="984" cy="794" r="16" fill="#f7fbff"/>
+  </g>
+
+  <!-- тёплые блики от гирлянды на снегу -->
+  <g opacity=".8">
+    <ellipse cx="200" cy="856" rx="60" ry="12" fill="#ffd45e" opacity=".35" filter="url(#blur12)"/>
+    <ellipse cx="480" cy="860" rx="60" ry="12" fill="#ffd45e" opacity=".35" filter="url(#blur12)"/>
+    <ellipse cx="760" cy="858" rx="60" ry="12" fill="#ffd45e" opacity=".35" filter="url(#blur12)"/>
+    <ellipse cx="1010" cy="856" rx="60" ry="12" fill="#ffd45e" opacity=".35" filter="url(#blur12)"/>
+  </g>
+
+  <!-- ===================== ГИРЛЯНДА ===================== -->
+  <path d="M 116 868 C 216 852 316 874 416 862 C 516 850 640 876 760 862 C 860 850 984 874 1084 860" fill="none" stroke="#b98a3a" stroke-width="3" opacity=".55"/>
+  <use href="#bulb" x="150" y="867"/>
+  <use href="#bulb" x="234" y="860"/>
+  <use href="#bulb" x="320" y="868"/>
+  <use href="#bulb" x="408" y="862"/>
+  <use href="#bulb" x="498" y="856"/>
+  <use href="#bulb" x="588" y="870"/>
+  <use href="#bulb" x="680" y="862"/>
+  <use href="#bulb" x="770" y="856"/>
+  <use href="#bulb" x="860" y="866"/>
+  <use href="#bulb" x="952" y="860"/>
+  <use href="#bulb" x="1044" y="868"/>
+
+  <!-- ===================== ФИНАЛЬНЫЕ ДЕТАЛИ ===================== -->
+  <use href="#spark" x="148" y="300" transform="rotate(12 148 300)"/>
+  <use href="#spark" x="1062" y="248" transform="rotate(-10 1062 248)"/>
+  <use href="#spark" x="1004" y="656" transform="scale(1)"/>
+  <use href="#spark" x="64" y="574" transform="scale(1)"/>
+  <use href="#spark" x="1090" y="580"/>
+  <g fill="#ffffff">
+    <circle cx="190" cy="150" r="4.5" opacity=".8"/>
+    <circle cx="430" cy="70" r="3.5" opacity=".7"/>
+    <circle cx="760" cy="74" r="4" opacity=".75"/>
+    <circle cx="1020" cy="150" r="4" opacity=".7"/>
+    <circle cx="1130" cy="420" r="3.5" opacity=".6"/>
+    <circle cx="80" cy="430" r="4" opacity=".65"/>
+    <circle cx="340" cy="500" r="3" opacity=".55"/>
+    <circle cx="930" cy="300" r="3.5" opacity=".6"/>
+    <circle cx="270" cy="380" r="3" opacity=".5"/>
+    <circle cx="1010" cy="380" r="3" opacity=".55"/>
+  </g>
+
+  <!-- виньетка -->
+  <rect width="1200" height="900" fill="url(#vignette)"/>
 </svg>
