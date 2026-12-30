@@ -26,6 +26,49 @@ class FakeCryptoPay:
         self.next_id = 1000
         self.invoices: dict[int, dict] = {}
         self.fail_create = False
+        self.checks: dict[int, dict] = {}
+        self.check_calls: list[dict] = []
+        # Явный отказ API (ok=false): чек точно не создан, можно пробовать без привязки.
+        self.fail_check_code: str | None = None
+        # Неоднозначная ошибка (таймаут): чек мог создаться, повторять нельзя.
+        self.fail_check_ambiguous = False
+        # Отклонять только чеки с привязкой к username (например, username не найден).
+        self.fail_pinned = False
+
+    def create_check(
+        self,
+        *,
+        asset: str,
+        amount: str,
+        pin_to_username: str | None = None,
+        pin_to_user_id: int | None = None,
+    ) -> dict:
+        self.check_calls.append(
+            {
+                "asset": asset,
+                "amount": amount,
+                "pin_to_username": pin_to_username,
+                "pin_to_user_id": pin_to_user_id,
+            }
+        )
+        if self.fail_check_ambiguous:
+            raise CryptoPayError("timeout", ambiguous=True)
+        if self.fail_check_code:
+            raise CryptoPayError(self.fail_check_code, code=self.fail_check_code)
+        if self.fail_pinned and pin_to_username:
+            raise CryptoPayError("USER_NOT_FOUND", code="USER_NOT_FOUND")
+        self.next_id += 1
+        check = {
+            "check_id": self.next_id,
+            "hash": f"check-{self.next_id}",
+            "asset": asset,
+            "amount": amount,
+            "status": "active",
+            "bot_check_url": f"https://t.me/CryptoBot?start=MC{self.next_id}",
+            "pin_to_username": pin_to_username,
+        }
+        self.checks[self.next_id] = check
+        return dict(check)
 
     def create_invoice(self, *, asset: str, amount: str, description: str, payload: str, expires_in: int) -> dict:
         if self.fail_create:
@@ -61,6 +104,37 @@ class FakeCryptoPay:
         self.invoices[invoice_id]["status"] = status
 
 
+class FakeTelegram:
+    enabled = True
+
+    def __init__(self) -> None:
+        self.messages: list[dict] = []
+        self.fail = False
+
+    def send_message(
+        self,
+        chat_id: int,
+        text: str,
+        *,
+        button_text: str | None = None,
+        button_url: str | None = None,
+        disable_notification: bool = False,
+    ) -> dict:
+        from backend.telegram_bot import TelegramError
+
+        if self.fail:
+            raise TelegramError("Forbidden: bot was blocked by the user")
+        self.messages.append(
+            {
+                "chat_id": chat_id,
+                "text": text,
+                "button_text": button_text,
+                "button_url": button_url,
+            }
+        )
+        return {"message_id": len(self.messages)}
+
+
 @pytest.fixture()
 def app(tmp_path):
     settings = Settings(
@@ -72,6 +146,7 @@ def app(tmp_path):
     )
     application = create_app(settings)
     application.state.crypto = FakeCryptoPay()
+    application.state.telegram = FakeTelegram()
     return application
 
 
@@ -101,6 +176,27 @@ def topup(client: TestClient, headers: dict, amount: str) -> str:
     assert check.status_code == 200, check.text
     assert check.json()["invoice"]["credited"] is True
     return check.json()["balance"]
+
+
+def link_telegram(client: TestClient, headers: dict, tg_user: dict) -> dict:
+    """Привязывает текущий гостевой аккаунт к Telegram и возвращает новые заголовки."""
+    login = client.post(
+        "/api/auth/telegram",
+        json={"init_data": build_init_data(tg_user)},
+        headers=headers,
+    )
+    assert login.status_code == 200, login.text
+    return {"Authorization": "Bearer " + login.json()["token"]}
+
+
+def make_admin(client: TestClient) -> dict:
+    login = client.post(
+        "/api/auth/telegram",
+        json={"init_data": build_init_data({"id": 8207440476, "first_name": "Admin", "username": "arena_admin"})},
+    )
+    assert login.status_code == 200, login.text
+    assert login.json()["user"]["telegram_linked"] is True
+    return {"Authorization": "Bearer " + login.json()["token"]}
 
 
 def build_init_data(user: dict, auth_date: int | None = None) -> str:
@@ -169,7 +265,9 @@ def test_single_arena_and_auth(client: TestClient) -> None:
     config = client.get("/api/config").json()
     assert config["asset"] == "USDT"
     assert config["withdrawals_enabled"] is True
+    assert config["auto_withdrawals_enabled"] is True
     assert config["min_withdrawal"] == "5.00"
+    assert config["deposit_fee_percent"] == 1.0
     assert config["min_deposit"] == "1.00"
     assert config["max_players"] == 30
     assert config["arena_round_seconds"] == 30
@@ -187,6 +285,9 @@ def test_single_arena_and_auth(client: TestClient) -> None:
     assert body["user"]["first_name"] == "Алексей"
     assert body["user"]["telegram_linked"] is False
     assert body["transactions"] == []
+    assert body["withdrawals"] == []
+    assert body["min_withdrawal"] == "5.00"
+    assert body["deposit_fee_percent"] == 1.0
 
     arenas_response = client.get("/api/arenas", headers=headers)
     assert arenas_response.status_code == 200
@@ -222,7 +323,10 @@ def test_deposit_credits_once_and_reconciles(client: TestClient, app) -> None:
     invoice = created.json()["invoice"]
     assert invoice["status"] == "active"
     assert invoice["asset"] == "USDT"
+    # Пополнение на 10.00 USDT: комиссия сервиса 1% (0.10) добавляется к счёту Crypto Pay.
     assert invoice["amount"] == "10.00"
+    assert invoice["fee"] == "0.10"
+    assert invoice["pay_amount"] == "10.10"
     assert invoice["credited"] is False
     assert invoice["mini_app_invoice_url"].startswith("https://t.me/CryptoBot/")
 
@@ -952,8 +1056,8 @@ def test_deposit_mismatch_and_remote_error(client: TestClient, app) -> None:
     assert mismatch.json()["invoice"]["credited"] is False
     assert mismatch.json()["balance"] == "0.00"
 
-    # Вернули сумму — теперь зачисляется ровно один раз.
-    fake.invoices[remote_id]["amount"] = "5"
+    # Вернули сумму (с учётом комиссии 1%: 5.00 + 0.05 = 5.05) — теперь зачисляется ровно один раз.
+    fake.invoices[remote_id]["amount"] = "5.05"
     ok = client.post(f"/api/wallet/deposit/{invoice['id']}/check", headers=headers)
     assert ok.status_code == 200
     assert ok.json()["balance"] == "5.00"
@@ -975,3 +1079,290 @@ def test_deposit_mismatch_and_remote_error(client: TestClient, app) -> None:
     me = client.get("/api/me", headers=headers)
     assert me.status_code == 200
     assert me.json()["balance"] == "5.00"
+
+
+def test_deposit_fee_rounding_and_ledger(client: TestClient, app) -> None:
+    from decimal import Decimal
+
+    from backend.wallet import compute_deposit_fee_micro
+
+    # Комиссия 1% округляется до цента (половина цента — вверх).
+    assert compute_deposit_fee_micro(100_000_000, Decimal("1")) == 1_000_000
+    assert compute_deposit_fee_micro(1_000_000, Decimal("1")) == 10_000
+    assert compute_deposit_fee_micro(500_000, Decimal("1")) == 10_000  # 0.005 → 0.01
+    assert compute_deposit_fee_micro(400_000, Decimal("1")) == 0  # 0.004 → 0.00
+    assert compute_deposit_fee_micro(1_000_000, Decimal("0")) == 0
+
+    fake: FakeCryptoPay = app.state.crypto
+    _, headers = make_guest(client, "Комиссия")
+    created = client.post("/api/wallet/deposit", json={"amount": "2.50"}, headers=headers)
+    assert created.status_code == 200, created.text
+    invoice = created.json()["invoice"]
+    # 2.50 + 1% (0.03 с округлением 0.025 вверх) = 2.53 к оплате, на баланс — 2.50.
+    assert invoice["amount"] == "2.50"
+    assert invoice["fee"] == "0.03"
+    assert invoice["pay_amount"] == "2.53"
+    assert fake.invoices[fake.next_id]["amount"] == "2.53"
+    fake.mark(fake.next_id, "paid")
+    checked = client.post(f"/api/wallet/deposit/{invoice['id']}/check", headers=headers)
+    assert checked.json()["balance"] == "2.50"
+    me = client.get("/api/me", headers=headers).json()
+    assert me["transactions"][0]["amount"] == "2.50"
+
+    admin = make_admin(client)
+    listing = client.get("/api/admin/withdrawals", headers=admin).json()
+    assert listing["fees_collected"] == "0.03"
+
+
+def test_withdrawal_auto_check_and_notification(client: TestClient, app) -> None:
+    from uuid import uuid4
+
+    fake: FakeCryptoPay = app.state.crypto
+    telegram = app.state.telegram
+    admin = make_admin(client)
+    tg_user = {"id": 555001, "first_name": "Игрок", "username": "player_one"}
+    login = client.post("/api/auth/telegram", json={"init_data": build_init_data(tg_user)})
+    headers = {"Authorization": "Bearer " + login.json()["token"]}
+    credit = client.post(
+        "/api/admin/credit",
+        json={"telegram_id": 555001, "amount": "20", "request_id": str(uuid4())},
+        headers=admin,
+    )
+    assert credit.status_code == 200, credit.text
+
+    # Неверный формат username — 422, сумма ниже минимума — 400.
+    assert client.post(
+        "/api/withdrawals",
+        json={"amount": "5", "contact": "player_one", "request_id": str(uuid4())},
+        headers=headers,
+    ).status_code == 422
+    assert client.post(
+        "/api/withdrawals",
+        json={"amount": "4.99", "contact": "@player_one", "request_id": str(uuid4())},
+        headers=headers,
+    ).status_code == 400
+
+    request_id = str(uuid4())
+    payload = {"amount": "5", "contact": "@player_one", "request_id": request_id}
+    first = client.post("/api/withdrawals", json=payload, headers=headers)
+    assert first.status_code == 200, first.text
+    data = first.json()
+    assert data["status"] == "paid"
+    assert data["method"] == "check"
+    assert data["check_url"] == "https://t.me/CryptoBot?start=MC1001"
+    assert data["payout_error"] is None
+    assert data["balance"] == "15.00"
+    assert data["duplicate"] is False
+    assert data["notified"] is True
+
+    # Чек привязан к username из заявки, сумма — ровно сумма вывода.
+    assert fake.check_calls == [
+        {"asset": "USDT", "amount": "5.00", "pin_to_username": "player_one", "pin_to_user_id": None}
+    ]
+    assert len(telegram.messages) == 1
+    message = telegram.messages[0]
+    assert message["chat_id"] == 555001
+    assert message["button_url"] == data["check_url"]
+    assert "5.00 USDT" in message["text"] and "@player_one" in message["text"]
+
+    # Повтор с тем же request_id — идемпотентно, без второго чека и сообщения.
+    again = client.post("/api/withdrawals", json=payload, headers=headers)
+    assert again.status_code == 200
+    assert again.json()["duplicate"] is True
+    assert again.json()["status"] == "paid"
+    assert again.json()["balance"] == "15.00"
+    assert len(fake.check_calls) == 1
+    assert len(telegram.messages) == 1
+
+    # Тот же request_id с другой суммой — конфликт.
+    conflict = client.post("/api/withdrawals", json={**payload, "amount": "6"}, headers=headers)
+    assert conflict.status_code == 409
+
+    # Недостаточно средств.
+    _, poor = make_guest(client, "Бедный")
+    assert client.post(
+        "/api/withdrawals",
+        json={"amount": "5", "contact": "@player_one", "request_id": str(uuid4())},
+        headers=poor,
+    ).json()["error"]["code"] == "insufficient_funds"
+
+    # /api/me отдаёт заявку со ссылкой на чек; в истории — списание.
+    me = client.get("/api/me", headers=headers).json()
+    assert me["balance"] == "15.00"
+    assert me["withdrawals"][0]["id"] == request_id
+    assert me["withdrawals"][0]["status"] == "paid"
+    assert me["withdrawals"][0]["check_url"] == data["check_url"]
+    assert any(t["kind"] == "withdrawal_hold" and t["amount"] == "-5.00" for t in me["transactions"])
+
+
+def test_withdrawal_fallback_retry_manual_cancel_and_admin(client: TestClient, app) -> None:
+    from uuid import uuid4
+
+    fake: FakeCryptoPay = app.state.crypto
+    telegram = app.state.telegram
+    admin = make_admin(client)
+    tg_user = {"id": 555002, "first_name": "Второй", "username": "second_user"}
+    login = client.post("/api/auth/telegram", json={"init_data": build_init_data(tg_user)})
+    headers = {"Authorization": "Bearer " + login.json()["token"]}
+    client.post(
+        "/api/admin/credit",
+        json={"telegram_id": 555002, "amount": "40", "request_id": str(uuid4())},
+        headers=admin,
+    )
+
+    def withdraw(amount: str = "5") -> dict:
+        response = client.post(
+            "/api/withdrawals",
+            json={"amount": amount, "contact": "@second_user", "request_id": str(uuid4())},
+            headers=headers,
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    # 1. Явный отказ привязки к username → чек без привязки, выплата проходит.
+    fake.fail_pinned = True
+    pinned_fallback = withdraw()
+    fake.fail_pinned = False
+    assert pinned_fallback["status"] == "paid"
+    assert pinned_fallback["method"] == "check"
+    assert pinned_fallback["notified"] is True
+    assert [c["pin_to_username"] for c in fake.check_calls[-2:]] == ["second_user", None]
+
+    # 2. Таймаут (неоднозначная ошибка) → заявка pending, повтор не делаем.
+    fake.fail_check_ambiguous = True
+    calls_before = len(fake.check_calls)
+    pending = withdraw()
+    fake.fail_check_ambiguous = False
+    assert pending["status"] == "pending"
+    assert pending["check_url"] is None
+    assert "Не удалось создать чек" in pending["payout_error"]
+    assert len(fake.check_calls) == calls_before + 1
+    assert pending["balance"] == "30.00"
+
+    # Админ повторяет автовыплату — чек создаётся и приходит в Telegram.
+    messages_before = len(telegram.messages)
+    retry = client.post(f"/api/admin/withdrawals/{pending['id']}/retry", headers=admin)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["status"] == "paid"
+    assert retry.json()["method"] == "check"
+    assert len(telegram.messages) == messages_before + 1
+    checks_after_retry = len(fake.check_calls)
+    # Повторный retry не создаёт новый чек и не шлёт повторное уведомление.
+    again = client.post(f"/api/admin/withdrawals/{pending['id']}/retry", headers=admin)
+    assert again.status_code == 200
+    assert len(fake.check_calls) == checks_after_retry
+    assert len(telegram.messages) == messages_before + 1
+
+    # 3. Crypto Pay явно отказывает → pending; админ отмечает выплату вручную.
+    fake.fail_check_code = "SERVICE_UNAVAILABLE"
+    manual = withdraw()
+    fake.fail_check_code = None
+    assert manual["status"] == "pending"
+    assert "SERVICE_UNAVAILABLE" in manual["payout_error"]
+    paid = client.post(f"/api/admin/withdrawals/{manual['id']}/paid", headers=admin)
+    assert paid.status_code == 200
+    assert paid.json()["status"] == "paid" and paid.json()["method"] == "manual"
+    # Повторное «paid» идемпотентно, отмена выплаченной — 409.
+    assert client.post(f"/api/admin/withdrawals/{manual['id']}/paid", headers=admin).json()["status"] == "paid"
+    assert client.post(f"/api/admin/withdrawals/{manual['id']}/cancel", headers=admin).status_code == 409
+
+    # 4. Отмена pending-заявки возвращает сумму ровно один раз.
+    fake.fail_check_code = "SERVICE_UNAVAILABLE"
+    cancelled = withdraw("10")
+    fake.fail_check_code = None
+    assert cancelled["balance"] == "15.00"
+    refund = client.post(f"/api/admin/withdrawals/{cancelled['id']}/cancel", headers=admin)
+    assert refund.status_code == 200 and refund.json()["status"] == "cancelled"
+    again_cancel = client.post(f"/api/admin/withdrawals/{cancelled['id']}/cancel", headers=admin)
+    assert again_cancel.status_code == 200 and again_cancel.json()["status"] == "cancelled"
+    assert client.post(f"/api/admin/withdrawals/{cancelled['id']}/paid", headers=admin).status_code == 409
+    me = client.get("/api/me", headers=headers).json()
+    assert me["balance"] == "25.00"
+    assert [t["amount"] for t in me["transactions"] if t["kind"] == "withdrawal_refund"] == ["10.00"]
+    assert "Сумма: <b>5.00 USDT</b>" in telegram.messages[0]["text"]
+
+    # Неизвестное действие и не-админ.
+    assert client.post(f"/api/admin/withdrawals/{cancelled['id']}/bogus", headers=admin).status_code == 400
+    assert client.get("/api/admin/withdrawals", headers=headers).status_code == 403
+    assert client.post(f"/api/admin/withdrawals/{cancelled['id']}/paid", headers=headers).status_code == 403
+    _, guest = make_guest(client, "Гость")
+    assert client.get("/api/admin/withdrawals", headers=guest).status_code == 403
+
+    listing = client.get("/api/admin/withdrawals", headers=admin).json()
+    assert len(listing["withdrawals"]) == 4
+    by_id = {item["id"]: item for item in listing["withdrawals"]}
+    assert by_id[pending["id"]]["check_url"] == retry.json()["check_url"]
+    assert by_id[manual["id"]]["method"] == "manual"
+    assert listing["fees_collected"] == "0.00"
+
+
+def test_withdrawal_telegram_delivery_failure_keeps_check(client: TestClient, app) -> None:
+    from uuid import uuid4
+
+    telegram = app.state.telegram
+    admin = make_admin(client)
+    tg_user = {"id": 555003, "first_name": "Тихий"}
+    login = client.post("/api/auth/telegram", json={"init_data": build_init_data(tg_user)})
+    headers = {"Authorization": "Bearer " + login.json()["token"]}
+    client.post(
+        "/api/admin/credit",
+        json={"telegram_id": 555003, "amount": "5", "request_id": str(uuid4())},
+        headers=admin,
+    )
+    telegram.fail = True
+    response = client.post(
+        "/api/withdrawals",
+        json={"amount": "5", "contact": "@second_user", "request_id": str(uuid4())},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    # Чек создан и выплата закрыта, но сообщение не доставлено — ссылка остаётся в /api/me.
+    assert data["status"] == "paid"
+    assert data["notified"] is False
+    assert data["check_url"].startswith("https://t.me/CryptoBot?start=")
+    me = client.get("/api/me", headers=headers).json()
+    assert me["withdrawals"][0]["check_url"] == data["check_url"]
+    assert telegram.messages == []
+
+
+def test_telegram_set_profile_photo_multipart(monkeypatch) -> None:
+    import backend.telegram_bot as tb
+
+    captured: dict = {}
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return b'{"ok": true, "result": true}'
+
+    def fake_urlopen(request, timeout=0):
+        captured["url"] = request.full_url
+        captured["body"] = request.data
+        captured["headers"] = {k.lower(): v for k, v in request.header_items()}
+        return FakeResponse()
+
+    monkeypatch.setattr(tb.urllib.request, "urlopen", fake_urlopen)
+    client_bot = tb.TelegramBotClient("123:ABC")
+    assert client_bot.set_profile_photo(b"PNGDATA", "bot-avatar.png") is True
+    assert captured["url"] == "https://api.telegram.org/bot123:ABC/setMyProfilePhoto"
+    assert captured["headers"]["content-type"].startswith("multipart/form-data; boundary=")
+    body: bytes = captured["body"]
+    assert b'name="photo"' in body
+    assert b'{"type": "static", "photo": "attach://avatar"}' in body
+    assert b'name="avatar"; filename="bot-avatar.png"' in body
+    assert b"PNGDATA" in body
+
+    # Файл аватарки есть в репозитории и читается.
+    from pathlib import Path
+
+    avatar = Path(__file__).resolve().parent.parent / "backend" / "assets" / "bot-avatar.png"
+    assert avatar.is_file() and avatar.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    # Без файла или токена аватарка не ставится (и не падает).
+    assert tb.apply_bot_avatar(client_bot, str(avatar) + ".missing") is False
+    assert tb.apply_bot_avatar(tb.TelegramBotClient(""), str(avatar)) is False

@@ -9,6 +9,13 @@ from typing import Any
 class CryptoPayError(Exception):
     """Ошибка обращения к Crypto Pay API."""
 
+    def __init__(self, message: str, *, code: str = "", ambiguous: bool = False):
+        super().__init__(message)
+        self.code = code
+        # ambiguous=True — запрос мог дойти до Crypto Pay (таймаут, обрыв, 5xx),
+        # поэтому повторять списание/создание чека вслепую нельзя.
+        self.ambiguous = ambiguous
+
 
 # Cloudflare перед pay.crypt.bot отклоняет стандартный User-Agent Python-urllib
 # (ошибка 1010), поэтому представляемся явно.
@@ -53,20 +60,26 @@ class CryptoPayClient:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 body = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
-            raise CryptoPayError(f"Crypto Pay вернул HTTP {exc.code}") from exc
+            raise CryptoPayError(
+                f"Crypto Pay вернул HTTP {exc.code}",
+                ambiguous=exc.code >= 500 or exc.code == 429,
+            ) from exc
         except Exception as exc:  # noqa: BLE001
-            raise CryptoPayError("Не удалось связаться с Crypto Pay") from exc
+            raise CryptoPayError("Не удалось связаться с Crypto Pay", ambiguous=True) from exc
 
         try:
             parsed = json.loads(body)
         except json.JSONDecodeError as exc:
-            raise CryptoPayError("Crypto Pay вернул некорректный ответ") from exc
+            raise CryptoPayError("Crypto Pay вернул некорректный ответ", ambiguous=True) from exc
 
         if not isinstance(parsed, dict) or not parsed.get("ok"):
             description = ""
+            code = ""
             if isinstance(parsed, dict):
                 description = str(parsed.get("error", "") or "")
-            raise CryptoPayError(description or "Crypto Pay отклонил запрос")
+                code = str(parsed.get("error", "") or "")
+            # Явный отказ API (ok=false): операция точно не выполнена.
+            raise CryptoPayError(description or "Crypto Pay отклонил запрос", code=code)
 
         return parsed.get("result")
 
@@ -99,6 +112,40 @@ class CryptoPayClient:
         """Удаляет активный счёт. Оплаченный или уже закрытый счёт удалить нельзя."""
         result = self._call("deleteInvoice", {"invoice_id": int(invoice_id)})
         return bool(result)
+
+    def create_check(
+        self,
+        *,
+        asset: str,
+        amount: str,
+        pin_to_username: str | None = None,
+        pin_to_user_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Создаёт чек (ваучер) Crypto Pay. Получатель активирует его по bot_check_url."""
+        payload: dict[str, Any] = {"asset": asset, "amount": amount}
+        if pin_to_username:
+            payload["pin_to_username"] = pin_to_username.lstrip("@")
+        if pin_to_user_id:
+            payload["pin_to_user_id"] = int(pin_to_user_id)
+        result = self._call("createCheck", payload)
+        if not isinstance(result, dict):
+            raise CryptoPayError("Crypto Pay не вернул чек", ambiguous=True)
+        return result
+
+    def get_checks(self, check_ids: list[int]) -> list[dict[str, Any]]:
+        if not check_ids:
+            return []
+        result = self._call(
+            "getChecks",
+            {"check_ids": ",".join(str(item) for item in check_ids)},
+        )
+        if isinstance(result, dict):
+            items = result.get("items", [])
+        elif isinstance(result, list):
+            items = result
+        else:
+            items = []
+        return [item for item in items if isinstance(item, dict)]
 
     def get_invoices(self, invoice_ids: list[int]) -> list[dict[str, Any]]:
         if not invoice_ids:

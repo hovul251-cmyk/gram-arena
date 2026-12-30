@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +15,34 @@ from .locks import WRITE_LOCK
 from .models import CryptoInvoice, LedgerEntry, User
 from .money import format_micro, parse_usdt_micro
 from .serializers import serialize_invoice
+
+# Шаг округления комиссии — 1 цент (0.01 USDT) в micro-единицах.
+CENT_MICRO = 10_000
+
+
+def invoice_credit_micro(invoice: CryptoInvoice) -> int:
+    """Сколько зачисляется пользователю: сумма без комиссии (для старых счетов — вся сумма)."""
+    if invoice.credit_micro is None:
+        return invoice.amount_micro
+    return invoice.credit_micro
+
+
+def invoice_fee_micro(invoice: CryptoInvoice) -> int:
+    """Комиссия сервиса с этого счёта (0 для старых счетов без комиссии)."""
+    return invoice.fee_micro or 0
+
+
+def compute_deposit_fee_micro(amount_micro: int, percent: Decimal) -> int:
+    """
+    Комиссия сервиса с пополнения: процент от суммы, округлённый до цента
+    (половина цента — вверх). При 0% комиссии — 0.
+    """
+    if percent <= 0 or amount_micro <= 0:
+        return 0
+    raw_micro = Decimal(amount_micro) * Decimal(percent) / Decimal(100)
+    # Считаем в целых центах (1 цент = CENT_MICRO micro-единиц) и округляем половину вверх.
+    cents = (raw_micro / Decimal(CENT_MICRO)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+    return int(cents) * CENT_MICRO
 
 
 def _credit_invoice_and_ledger(db: Session, invoice_id: str) -> tuple[CryptoInvoice, User]:
@@ -38,12 +66,13 @@ def _credit_invoice_and_ledger(db: Session, invoice_id: str) -> tuple[CryptoInvo
         invoice.status = "paid"
         invoice.paid_at = invoice.paid_at or now
         invoice.credited_at = now
-        user.balance_micro += invoice.amount_micro
+        credit_micro = invoice_credit_micro(invoice)
+        user.balance_micro += credit_micro
         db.add(
             LedgerEntry(
                 user_id=user.id,
                 kind="deposit",
-                amount_micro=invoice.amount_micro,
+                amount_micro=credit_micro,
                 balance_after_micro=user.balance_micro,
                 title="Пополнение Crypto Pay",
                 reference=f"invoice:{invoice.id}",
@@ -234,22 +263,32 @@ def create_deposit(
                 429,
             )
 
+        # Пользователь вводит сумму пополнения (credit) — она и зачислится на баланс.
+        # Комиссия сервиса (1% по умолчанию) добавляется сверху к счёту Crypto Pay.
+        credit_micro = amount_micro
+        fee_micro = compute_deposit_fee_micro(credit_micro, settings.deposit_fee_percent)
+        total_micro = credit_micro + fee_micro
         invoice = CryptoInvoice(
             id=uuid.uuid4().hex,
             user_id=user_id,
             asset=settings.crypto_asset,
-            amount_micro=amount_micro,
+            amount_micro=total_micro,
+            credit_micro=credit_micro,
+            fee_micro=fee_micro,
             status="creating",
         )
         db.add(invoice)
         db.commit()
         db.refresh(invoice)
 
+        description = f"Пополнение Arena на {format_micro(credit_micro)} USDT"
+        if fee_micro > 0:
+            description += f" (включая комиссию сервиса {format_micro(fee_micro)} USDT)"
         try:
             result = crypto.create_invoice(
                 asset=settings.crypto_asset,
-                amount=format_micro(amount_micro),
-                description=f"Пополнение Arena на {format_micro(amount_micro)} USDT",
+                amount=format_micro(total_micro),
+                description=description,
                 payload=f"arena_deposit:{invoice.id}",
                 expires_in=settings.invoice_ttl_seconds,
             )

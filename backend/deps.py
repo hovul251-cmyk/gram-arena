@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from .config import Settings
 from .crypto_pay import CryptoPayClient
+from .telegram_bot import TelegramBotClient
 
 
 def get_settings(request: Request) -> Settings:
@@ -23,3 +24,7 @@ def get_db(request: Request) -> Generator[Session, None, None]:
 
 def get_crypto(request: Request) -> CryptoPayClient:
     return request.app.state.crypto
+
+
+def get_telegram(request: Request) -> TelegramBotClient:
+    return request.app.state.telegram

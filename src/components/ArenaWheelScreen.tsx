@@ -159,6 +159,7 @@ export function ArenaWheelScreen({
   onRefreshMe,
 }: ArenaWheelScreenProps) {
   const segments = useMemo(() => buildSegments(arena), [arena]);
+  const money = (value: string | number) => formatMoney(value, currency, rates);
   const meParticipant = arena.participants.find((participant) => participant.is_me) ?? null;
   const isFull = arena.players_count >= arena.max_players;
   const isFinished = arena.status === 'finished';
@@ -316,20 +317,24 @@ export function ArenaWheelScreen({
   const presets = stakePresets(minCents, maxCents, 5);
 
   let validationError: string | null = null;
+  let fundsShortage = false;
   if (stakeInput.trim() === '') {
     validationError = 'Введите сумму ставки.';
   } else if (stakeCents === null) {
     validationError = 'Введите сумму, например 5 или 2.50.';
   } else if (stakeCents < minCents) {
-    validationError = `Минимальная ставка — ${arena.min_stake} USDT.`;
+    validationError = `Минимальная ставка — ${money(arena.min_stake)}.`;
   } else if (stakeCents > maxCents) {
-    validationError = `Максимальная ставка — ${arena.max_stake} USDT.`;
+    validationError = meParticipant
+      ? `К текущей ставке можно добавить не более ${money(centsToUsdt(maxCents))}.`
+      : `Максимальная ставка — ${money(arena.max_stake)}.`;
   } else if (stakeCents > balanceCents) {
-    validationError = 'Недостаточно USDT на балансе.';
+    fundsShortage = true;
+    validationError = `Недостаточно средств: на балансе ${money(balance)}.`;
   }
   // Ошибку показываем только после действия игрока, а не сразу при открытии арены.
   const shownError = betError ?? (betTouched ? validationError : null);
-  const needsFunds = validationError === 'Недостаточно USDT на балансе.';
+  const needsFunds = fundsShortage;
   const nextPoolCents =
     stakeCents !== null && stakeCents >= minCents && stakeCents <= maxCents
       ? poolCents + stakeCents
@@ -376,7 +381,7 @@ export function ArenaWheelScreen({
             <span>Всего в банке</span>
             <b>
               <Coins size={14} aria-hidden="true" />
-              {arena.prize_pool} USDT
+              {money(arena.prize_pool)}
             </b>
           </div>
           <button
@@ -535,7 +540,7 @@ export function ArenaWheelScreen({
                     {participant.is_me ? 'Вы' : participant.name}
                     {participant.is_me && <span className="me-badge">Вы</span>}
                   </b>
-                  <span>ставка {participant.stake} USDT</span>
+                  <span>ставка {money(participant.stake)}</span>
                 </div>
                 <b className="wheel-player-chance">{participant.chance.toFixed(1)}%</b>
               </li>
@@ -678,20 +683,20 @@ export function ArenaWheelScreen({
                 <p className="dialog-text">
                   Колесо остановилось на вас — вы забираете банк арены «{arena.title}».
                 </p>
-                <div className="dialog-amount positive">+{arena.prize_pool} USDT</div>
+                <div className="dialog-amount positive">+{money(arena.prize_pool)}</div>
                 <p className="dialog-sub">зачислено на баланс</p>
               </>
             ) : (
               <>
                 <p className="dialog-text">
                   Колесо остановилось на <b>{winner.name}</b>
-                  {winner.stake ? ` (ставка ${winner.stake} USDT)` : ''} — банк арены
+                  {winner.stake ? ` (ставка ${money(winner.stake)})` : ''} — банк арены
                   «{arena.title}» достаётся победителю.
                 </p>
-                <div className="dialog-amount">{arena.prize_pool} USDT</div>
+                <div className="dialog-amount">{money(arena.prize_pool)}</div>
                 <p className="dialog-sub">
                   {meParticipant
-                    ? `ваша ставка ${meParticipant.stake} USDT`
+                    ? `ваша ставка ${money(meParticipant.stake)}`
                     : 'вы не участвовали в этом раунде'}
                 </p>
               </>
@@ -705,7 +710,7 @@ export function ArenaWheelScreen({
                 >
                   <span>{participant.is_me ? 'Вы' : participant.name}</span>
                   <b>
-                    {participant.stake} USDT · {participant.chance.toFixed(1)}%
+                    {money(participant.stake)} · {participant.chance.toFixed(1)}%
                   </b>
                 </li>
               ))}

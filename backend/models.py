@@ -102,7 +102,13 @@ class CryptoInvoice(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     asset: Mapped[str] = mapped_column(String(16), nullable=False)
+    # amount_micro — сумма, которую пользователь реально платит в Crypto Pay
+    # (сумма пополнения + комиссия сервиса). credit_micro — сколько зачисляется
+    # на баланс, fee_micro — комиссия сервиса. Для старых счетов оба поля NULL:
+    # тогда комиссии не было и зачисляется вся сумма amount_micro.
     amount_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    credit_micro: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    fee_micro: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     crypto_invoice_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="creating", index=True)
     pay_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
@@ -121,8 +127,16 @@ class Withdrawal(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
     amount_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
     contact: Mapped[str] = mapped_column(String(64), nullable=False)
+    # pending — ждёт выплаты, paid — выплачено (чеком или вручную), cancelled — отменено с возвратом.
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    # Автовыплата: чек Crypto Pay, созданный ботом для получателя.
+    check_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    check_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    payout_error: Mapped[str | None] = mapped_column(String(256), nullable=True)
+    # check — автоматический чек, manual — администратор отметил выплату вручную.
+    method: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AdminCredit(Base):

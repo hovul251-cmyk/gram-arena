@@ -43,6 +43,14 @@ services:
         value: "30"
       - key: ARENA_ROUND_SECONDS
         value: "30"
+      - key: DEPOSIT_FEE_PERCENT
+        value: "1"
+      - key: MIN_WITHDRAWAL_USDT
+        value: "5"
+      - key: WITHDRAWALS_ENABLED
+        value: "true"
+      - key: SET_BOT_AVATAR
+        value: "1"
       - key: DISPLAY_RUB_RATE
         value: "92"
       - key: DISPLAY_STARS_RATE

@@ -71,6 +71,10 @@ class Settings:
     crypto_asset: str = "USDT"
     invoice_ttl_seconds: int = 3600
     bot_token: str = ""
+    telegram_api_url: str = "https://api.telegram.org"
+    # Аватарка бота: при старте с включённым SET_BOT_AVATAR бот сам установит её через setMyProfilePhoto.
+    bot_avatar_path: str = "backend/assets/bot-avatar.png"
+    set_bot_avatar: bool = False
     init_data_max_age_seconds: int = 86400
     frontend_origins: str = "*"
     host: str = "0.0.0.0"
@@ -85,6 +89,10 @@ class Settings:
     # Одна общая арена: до 30 участников, новый раунд каждые 30 секунд.
     arena_slots: int = 30
     arena_round_seconds: int = 30
+    # Комиссия сервиса с пополнений (процент сверх суммы пополнения) и лимиты вывода.
+    deposit_fee_percent: Decimal = Decimal("1")
+    min_withdrawal_usdt: Decimal = Decimal("5")
+    withdrawals_enabled: bool = True
     display_rub_rate: Decimal = Decimal("92")
     display_stars_rate: Decimal = Decimal("100")
     max_active_invoices: int = 20
@@ -113,6 +121,11 @@ class Settings:
             crypto_asset=os.getenv("CRYPTOBOT_ASSET", "USDT").strip().upper() or "USDT",
             invoice_ttl_seconds=_env_int("INVOICE_TTL_SECONDS", 3600),
             bot_token=os.getenv("BOT_TOKEN", "").strip(),
+            telegram_api_url=os.getenv("TELEGRAM_API_URL", "https://api.telegram.org").strip().rstrip("/")
+            or "https://api.telegram.org",
+            bot_avatar_path=os.getenv("BOT_AVATAR_PATH", "backend/assets/bot-avatar.png").strip()
+            or "backend/assets/bot-avatar.png",
+            set_bot_avatar=_env_bool("SET_BOT_AVATAR", True),
             init_data_max_age_seconds=_env_int("INIT_DATA_MAX_AGE_SECONDS", 86400),
             frontend_origins=os.getenv("FRONTEND_ORIGINS", "*"),
             host=os.getenv("HOST", "0.0.0.0"),
@@ -125,6 +138,13 @@ class Settings:
             max_stake_usdt=_env_decimal("MAX_STAKE_USDT", "10000"),
             arena_slots=max(2, min(30, _env_int("ARENA_SLOTS", 30))),
             arena_round_seconds=max(5, _env_int("ARENA_ROUND_SECONDS", 30)),
+            deposit_fee_percent=min(
+                Decimal("10"), max(Decimal("0"), _env_decimal("DEPOSIT_FEE_PERCENT", "1"))
+            ),
+            min_withdrawal_usdt=max(
+                Decimal("1"), _env_decimal("MIN_WITHDRAWAL_USDT", "5")
+            ),
+            withdrawals_enabled=_env_bool("WITHDRAWALS_ENABLED", True),
             display_rub_rate=_env_decimal("DISPLAY_RUB_RATE", "92"),
             display_stars_rate=_env_decimal("DISPLAY_STARS_RATE", "100"),
             max_active_invoices=_env_int("MAX_ACTIVE_INVOICES", 20),
@@ -150,3 +170,7 @@ class Settings:
     @property
     def max_stake_micro(self) -> int:
         return usdt_to_micro(self.max_stake_usdt)
+
+    @property
+    def min_withdrawal_micro(self) -> int:
+        return usdt_to_micro(self.min_withdrawal_usdt)

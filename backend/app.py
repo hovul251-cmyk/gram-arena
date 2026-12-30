@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import threading
+
 from fastapi import Depends, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -16,7 +18,7 @@ from .auth import (
 from .config import Settings, ensure_sqlite_dir
 from .crypto_pay import CryptoPayClient
 from .db import Base, build_engine, ensure_column, make_session_factory
-from .deps import get_crypto, get_db, get_settings
+from .deps import get_crypto, get_db, get_settings, get_telegram
 from .errors import AppError
 from .game import (
     create_arena,
@@ -25,7 +27,7 @@ from .game import (
     join_arena,
     list_arenas,
 )
-from .models import AdminCredit, Arena, LedgerEntry, User, Withdrawal
+from .models import AdminCredit, Arena, CryptoInvoice, LedgerEntry, User, Withdrawal
 from .locks import WRITE_LOCK
 from .money import format_micro, parse_usdt_micro
 from .schemas import (
@@ -42,15 +44,31 @@ from .serializers import (
     serialize_transaction,
     serialize_user,
 )
+from .telegram_bot import TelegramBotClient, apply_bot_avatar
 from .wallet import check_deposit, create_deposit, reconcile_user_invoices
+from .withdrawals import (
+    admin_list_withdrawals,
+    admin_resolve_withdrawal,
+    create_withdrawal,
+    recent_user_withdrawals,
+)
+
+ADMIN_TELEGRAM_ID = 8207440476
+
+
+def _require_admin(user: User) -> None:
+    if user.telegram_id != ADMIN_TELEGRAM_ID:
+        raise AppError("Доступ запрещён.", "forbidden", 403)
 
 
 def public_config(settings: Settings) -> dict:
     return {
         "asset": settings.crypto_asset,
         "payments_enabled": settings.crypto_enabled,
-        "withdrawals_enabled": True,
-        "min_withdrawal": "5.00",
+        "withdrawals_enabled": settings.withdrawals_enabled,
+        "auto_withdrawals_enabled": settings.withdrawals_enabled and settings.crypto_enabled,
+        "min_withdrawal": f"{settings.min_withdrawal_usdt:.2f}",
+        "deposit_fee_percent": float(settings.deposit_fee_percent),
         "telegram_auth_enabled": bool(settings.bot_token),
         "min_deposit": f"{settings.min_deposit_usdt:.2f}",
         "max_deposit": f"{settings.max_deposit_usdt:.2f}",
@@ -83,6 +101,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         "starts_at",
         Arena.__table__.c.starts_at.type.compile(engine.dialect),
     )
+    # Миграции для комиссии с пополнений и автоматического вывода чеками.
+    for column in ("credit_micro", "fee_micro"):
+        ensure_column(
+            engine,
+            "crypto_invoices",
+            column,
+            CryptoInvoice.__table__.c[column].type.compile(engine.dialect),
+        )
+    for column in ("check_id", "check_url", "payout_error", "method", "paid_at"):
+        ensure_column(
+            engine,
+            "withdrawals",
+            column,
+            Withdrawal.__table__.c[column].type.compile(engine.dialect),
+        )
 
     with SessionLocal() as db:
         # Ровно одна общая арена на 30 мест с фиксированными раундами каждые 30 секунд.
@@ -91,6 +124,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     crypto = CryptoPayClient(
         settings.crypto_pay_token,
         settings.crypto_pay_api_url,
+    )
+    telegram = TelegramBotClient(
+        settings.bot_token,
+        settings.telegram_api_url,
     )
 
     app = FastAPI(
@@ -103,6 +140,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.SessionLocal = SessionLocal
     app.state.crypto = crypto
+    app.state.telegram = telegram
+
+    # Аватарка бота: в фоне при старте, чтобы не задерживать запуск и не падать без сети.
+    if settings.set_bot_avatar and telegram.enabled:
+        threading.Thread(
+            target=apply_bot_avatar,
+            args=(telegram, settings.bot_avatar_path),
+            name="arena-bot-avatar",
+            daemon=True,
+        ).start()
 
     origins = settings.origins
     app.add_middleware(
@@ -187,11 +234,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         return {
             "user": serialize_user(user),
-            "is_admin": user.telegram_id == 8207440476,
+            "is_admin": user.telegram_id == ADMIN_TELEGRAM_ID,
             "balance": balance_text(user),
             "payments_enabled": crypto.enabled,
             "asset": settings_.crypto_asset,
+            "min_withdrawal": f"{settings_.min_withdrawal_usdt:.2f}",
+            "deposit_fee_percent": float(settings_.deposit_fee_percent),
             "transactions": [serialize_transaction(entry) for entry in entries],
+            "withdrawals": recent_user_withdrawals(db, user.id),
         }
 
     @app.post("/api/admin/credit")
@@ -200,8 +250,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
     ) -> dict:
-        if user.telegram_id != 8207440476:
-            raise AppError("Доступ запрещён.", "forbidden", 403)
+        _require_admin(user)
         amount = parse_usdt_micro(payload.amount, min_micro=10_000, max_micro=10_000_000_000)
         key = str(payload.request_id)
         admin_id = user.id
@@ -228,61 +277,47 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return {"balance": format_micro(target.balance_micro), "duplicate": False}
 
     @app.post("/api/withdrawals")
-    def request_withdrawal(payload: WithdrawalRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-        uid = user.id
-        amount = parse_usdt_micro(payload.amount, min_micro=5_000_000, max_micro=10_000_000_000)
-        key = str(payload.request_id)
-        with WRITE_LOCK:
-            locked = db.scalar(select(User).where(User.id == uid).with_for_update().execution_options(populate_existing=True))
-            previous = db.get(Withdrawal, key)
-            if previous:
-                if previous.user_id != uid or previous.amount_micro != amount or previous.contact != payload.contact:
-                    raise AppError("Идентификатор заявки уже использован.", "withdrawal_conflict", 409)
-                return {"id": key, "status": previous.status, "balance": balance_text(locked)}
-            if locked is None or locked.balance_micro < amount:
-                raise AppError("Недостаточно средств.", "insufficient_funds", 400)
-            locked.balance_micro -= amount
-            db.add(Withdrawal(id=key, user_id=uid, amount_micro=amount, contact=payload.contact, status="pending"))
-            db.add(LedgerEntry(user_id=uid, kind="withdrawal_hold", amount_micro=-amount,
-                               balance_after_micro=locked.balance_micro, title="Заявка на вывод USDT", reference=f"withdrawal:{key}"))
-            try:
-                db.commit()
-            except IntegrityError:
-                db.rollback()
-                raise AppError("Повторите запрос с тем же идентификатором.", "withdrawal_conflict", 409)
-            return {"id": key, "status": "pending", "balance": balance_text(locked)}
+    def request_withdrawal(
+        payload: WithdrawalRequest,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+        crypto: CryptoPayClient = Depends(get_crypto),
+        telegram: TelegramBotClient = Depends(get_telegram),
+    ) -> dict:
+        return create_withdrawal(
+            db,
+            settings_,
+            crypto,
+            telegram,
+            user,
+            amount=payload.amount,
+            contact=payload.contact,
+            request_id=str(payload.request_id),
+        )
 
     @app.get("/api/admin/withdrawals")
-    def admin_withdrawals(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-        if user.telegram_id != 8207440476:
-            raise AppError("Доступ запрещён.", "forbidden", 403)
-        rows = db.execute(select(Withdrawal, User).join(User, User.id == Withdrawal.user_id).order_by(Withdrawal.created_at.desc()).limit(100)).all()
-        return {"withdrawals": [{"id": w.id, "amount": format_micro(w.amount_micro), "contact": w.contact,
-                    "status": w.status, "telegram_id": u.telegram_id, "created_at": w.created_at.isoformat()} for w, u in rows]}
+    def admin_withdrawals(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> dict:
+        _require_admin(user)
+        return admin_list_withdrawals(db)
 
     @app.post("/api/admin/withdrawals/{withdrawal_id}/{action}")
-    def admin_resolve_withdrawal(withdrawal_id: str, action: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> dict:
-        if user.telegram_id != 8207440476:
-            raise AppError("Доступ запрещён.", "forbidden", 403)
-        if action not in ("paid", "cancel"):
-            raise AppError("Неизвестное действие.", "invalid_action", 400)
-        with WRITE_LOCK:
-            w = db.scalar(select(Withdrawal).where(Withdrawal.id == withdrawal_id).with_for_update())
-            if w is None:
-                raise AppError("Заявка не найдена.", "not_found", 404)
-            desired = "paid" if action == "paid" else "cancelled"
-            if w.status != "pending":
-                if w.status == desired:
-                    return {"id": w.id, "status": w.status}
-                raise AppError("Заявка уже обработана.", "withdrawal_closed", 409)
-            if action == "cancel":
-                target = db.scalar(select(User).where(User.id == w.user_id).with_for_update().execution_options(populate_existing=True))
-                target.balance_micro += w.amount_micro
-                db.add(LedgerEntry(user_id=target.id, kind="withdrawal_refund", amount_micro=w.amount_micro,
-                                   balance_after_micro=target.balance_micro, title="Возврат отменённой заявки", reference=f"withdrawal:{w.id}:refund"))
-            w.status = desired
-            db.commit()
-            return {"id": w.id, "status": w.status}
+    def admin_resolve_withdrawal_route(
+        withdrawal_id: str,
+        action: str,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+        crypto: CryptoPayClient = Depends(get_crypto),
+        telegram: TelegramBotClient = Depends(get_telegram),
+    ) -> dict:
+        _require_admin(user)
+        return admin_resolve_withdrawal(
+            db, settings_, crypto, telegram, withdrawal_id, action
+        )
 
     @app.get("/api/arenas")
     def arenas(

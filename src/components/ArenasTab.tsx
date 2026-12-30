@@ -9,12 +9,14 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
-import { formatShortDate } from '../format';
-import type { Arena, ArenasResponse, Participant } from '../types';
+import { formatMoney, formatShortDate } from '../format';
+import type { Arena, ArenasResponse, Currency, DisplayRates, Participant } from '../types';
 import { Avatar } from './Avatar';
 
 type ArenasTabProps = {
   arenas: ArenasResponse;
+  currency: Currency;
+  rates: DisplayRates;
   /** Длительность раунда в секундах: новая общая арена стартует каждые `roundSeconds` секунд. */
   roundSeconds: number;
   /** Смещение часов клиента относительно сервера (мс) — для честного отсчёта раунда. */
@@ -103,6 +105,8 @@ function ParticipantRow({
   chance,
   isMe,
   showChance,
+  currency,
+  rates,
 }: {
   name: string;
   username: string | null;
@@ -111,6 +115,8 @@ function ParticipantRow({
   chance: number;
   isMe: boolean;
   showChance: boolean;
+  currency: Currency;
+  rates: DisplayRates;
 }) {
   return (
     <li className={`participant ${isMe ? 'participant-me' : ''}`}>
@@ -123,7 +129,7 @@ function ParticipantRow({
         {username && <span>@{username}</span>}
       </div>
       <div className="participant-stake">
-        <b>{stake} USDT</b>
+        <b>{formatMoney(stake, currency, rates)}</b>
         {showChance && <span>{chance.toFixed(1)}%</span>}
       </div>
     </li>
@@ -132,12 +138,16 @@ function ParticipantRow({
 
 function OpenArenaCard({
   arena,
+  currency,
+  rates,
   roundSeconds,
   serverOffsetMs,
   onOpen,
   onRoundDue,
 }: {
   arena: Arena;
+  currency: Currency;
+  rates: DisplayRates;
   roundSeconds: number;
   serverOffsetMs: number;
   onOpen: () => void;
@@ -177,12 +187,12 @@ function OpenArenaCard({
         <div>
           <span>Ставка</span>
           <b>
-            {arena.min_stake} – {arena.max_stake} USDT
+            {formatMoney(arena.min_stake, currency, rates)} – {formatMoney(arena.max_stake, currency, rates)}
           </b>
         </div>
         <div>
           <span>Банк</span>
-          <b className="positive">{arena.prize_pool} USDT</b>
+          <b className="positive">{formatMoney(arena.prize_pool, currency, rates)}</b>
         </div>
       </div>
 
@@ -197,6 +207,8 @@ function OpenArenaCard({
             chance={participant.chance}
             isMe={participant.is_me}
             showChance={showChance}
+            currency={currency}
+            rates={rates}
           />
         ))}
         {freeSlots > 0 && (
@@ -237,7 +249,15 @@ function OpenArenaCard({
   );
 }
 
-function RecentArenaCard({ arena }: { arena: Arena }) {
+function RecentArenaCard({
+  arena,
+  currency,
+  rates,
+}: {
+  arena: Arena;
+  currency: Currency;
+  rates: DisplayRates;
+}) {
   const winner = arena.winner;
   const winnerParticipant =
     winner && winner.index !== null ? arena.participants[winner.index] : undefined;
@@ -265,8 +285,8 @@ function RecentArenaCard({ arena }: { arena: Arena }) {
           {winner?.is_me ? 'Ваша победа' : `Победил ${winner?.name ?? 'игрок'}`}
         </b>
         <span>
-          {arena.title} · банк {arena.prize_pool} USDT
-          {winner ? ` · ставка победителя ${winner.stake} USDT` : ''}
+          {arena.title} · банк {formatMoney(arena.prize_pool, currency, rates)}
+          {winner ? ` · ставка победителя ${formatMoney(winner.stake, currency, rates)}` : ''}
         </span>
         <div className="recent-chances">
           {shown.map((participant, index) => (
@@ -276,7 +296,8 @@ function RecentArenaCard({ arena }: { arena: Arena }) {
                 participant === winnerParticipant ? 'mini-chip-winner' : ''
               }`}
             >
-              {participant.is_me ? 'Вы' : participant.name}: {participant.stake} USDT ·{' '}
+              {participant.is_me ? 'Вы' : participant.name}:{' '}
+              {formatMoney(participant.stake, currency, rates)} ·{' '}
               {participant.chance.toFixed(1)}%
             </span>
           ))}
@@ -292,6 +313,8 @@ function RecentArenaCard({ arena }: { arena: Arena }) {
 
 export function ArenasTab({
   arenas,
+  currency,
+  rates,
   roundSeconds,
   serverOffsetMs,
   refreshing,
@@ -351,6 +374,8 @@ export function ArenasTab({
           <div className="arena-list">
             <OpenArenaCard
               arena={current}
+              currency={currency}
+              rates={rates}
               roundSeconds={roundSeconds}
               serverOffsetMs={serverOffsetMs}
               onOpen={() => onOpenArena(current.id)}
@@ -376,7 +401,7 @@ export function ArenasTab({
           </div>
           <div className="recent-list">
             {arenas.recent.map((arena) => (
-              <RecentArenaCard key={arena.id} arena={arena} />
+              <RecentArenaCard key={arena.id} arena={arena} currency={currency} rates={rates} />
             ))}
           </div>
         </>

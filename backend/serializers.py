@@ -10,6 +10,7 @@ from .models import (
     CryptoInvoice,
     LedgerEntry,
     User,
+    Withdrawal,
 )
 
 
@@ -115,11 +116,17 @@ def serialize_transaction(entry: LedgerEntry) -> dict:
 
 
 def serialize_invoice(invoice: CryptoInvoice) -> dict:
+    credit_micro = invoice.credit_micro if invoice.credit_micro is not None else invoice.amount_micro
+    fee_micro = invoice.fee_micro or 0
     return {
         "id": invoice.id,
         "status": invoice.status,
         "asset": invoice.asset,
-        "amount": f"{Decimal(invoice.amount_micro) / MICRO:.2f}",
+        # amount — сумма пополнения (зачисляется на баланс),
+        # pay_amount — сколько платить в Crypto Pay (сумма + комиссия), fee — комиссия сервиса.
+        "amount": f"{Decimal(credit_micro) / MICRO:.2f}",
+        "fee": f"{Decimal(fee_micro) / MICRO:.2f}",
+        "pay_amount": f"{Decimal(invoice.amount_micro) / MICRO:.2f}",
         "pay_url": invoice.pay_url,
         "bot_invoice_url": invoice.bot_invoice_url,
         "mini_app_invoice_url": invoice.mini_app_invoice_url,
@@ -127,4 +134,19 @@ def serialize_invoice(invoice: CryptoInvoice) -> dict:
         "credited": invoice.credited_at is not None,
         "created_at": isoformat(invoice.created_at),
         "paid_at": isoformat(invoice.paid_at),
+    }
+
+
+def serialize_withdrawal(withdrawal: Withdrawal) -> dict:
+    """Заявка на вывод для владельца или админа (без персональных данных)."""
+    return {
+        "id": withdrawal.id,
+        "amount": f"{Decimal(withdrawal.amount_micro) / MICRO:.2f}",
+        "contact": withdrawal.contact,
+        "status": withdrawal.status,
+        "method": withdrawal.method,
+        "check_url": withdrawal.check_url,
+        "payout_error": withdrawal.payout_error,
+        "created_at": isoformat(withdrawal.created_at),
+        "paid_at": isoformat(withdrawal.paid_at),
     }

@@ -26,12 +26,14 @@ import type {
   Invoice,
   JoinArenaResponse,
   MeResponse,
+  WithdrawalResponse,
 } from './types';
 import { ArenaWheelScreen } from './components/ArenaWheelScreen';
 import { AdminPanel } from './components/AdminPanel';
 import { ArenasTab } from './components/ArenasTab';
 import { CasesTab } from './components/CasesTab';
 import { ProfileTab } from './components/ProfileTab';
+import { Snowfall } from './components/Snowfall';
 import { WalletSheet } from './components/WalletSheet';
 
 type Tab = 'battles' | 'cases' | 'profile';
@@ -202,6 +204,7 @@ function performBoot(forceConfig: boolean): Promise<BootResult> {
 function SplashScreen() {
   return (
     <div className="app-shell boot-shell">
+      <Snowfall />
       <div className="boot-screen">
         <div className="brand-mark brand-mark-lg" aria-hidden="true">
           <Swords size={26} strokeWidth={2.3} />
@@ -229,6 +232,7 @@ function BootScreen({
 }) {
   return (
     <div className="app-shell boot-shell">
+      <Snowfall />
       <div className="boot-screen">
         <div className="boot-icon" aria-hidden="true">
           {icon}
@@ -419,11 +423,14 @@ export default function App() {
       // (в том числе если зачислился ранее выставленный счёт).
       setMe((prev) => (prev ? { ...prev, balance } : prev));
       if (updated.credited) {
-        showToast(`Баланс пополнен на ${updated.amount} USDT`, 'success');
+        const creditedText = config
+          ? formatMoney(updated.amount, currency, config.display_rates)
+          : `${updated.amount} USDT`;
+        showToast(`Баланс пополнен на ${creditedText}`, 'success');
         void refreshMe(true);
       }
     },
-    [refreshMe, showToast],
+    [config, currency, refreshMe, showToast],
   );
 
   const checkInvoice = useCallback(
@@ -640,7 +647,7 @@ export default function App() {
 
 type PendingWithdrawal = { amount: string; contact: string; requestId: string };
 
-  const handleWithdrawal = useCallback(async (amount: string, contact: string) => {
+  const handleWithdrawal = useCallback(async (amount: string, contact: string): Promise<WithdrawalResponse> => {
     if (!token) throw new ApiError('Сессия ещё не готова.', 401, 'unauthorized');
     const key = 'arena:pending-withdrawal';
     const pending = (() : PendingWithdrawal | null => {
@@ -649,10 +656,21 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
     const operation = pending && pending.amount === amount && pending.contact === contact
       ? pending : { amount, contact, requestId: crypto.randomUUID() };
     localStorage.setItem(key, JSON.stringify(operation));
-    const response = await api.requestWithdrawal(token, amount, contact, operation.requestId);
+    let response: WithdrawalResponse;
+    try {
+      response = await api.requestWithdrawal(token, amount, contact, operation.requestId);
+    } catch (error) {
+      // Явный отказ сервера (проверка, лимиты, недостаточно средств) — заявка не создана,
+      // можно безопасно начинать новую. Сетевой сбой оставляет request_id для повтора.
+      if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+        localStorage.removeItem(key);
+      }
+      throw error;
+    }
     localStorage.removeItem(key);
     setMe((prev) => prev ? { ...prev, balance: response.balance } : prev);
     void refreshMe(true);
+    return response;
   }, [token, refreshMe]);
 
   const openWallet = useCallback(() => setWalletOpen(true), []);
@@ -708,6 +726,7 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
 
   return (
     <div className="app-shell">
+      <Snowfall />
       <header className="app-header">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
@@ -733,6 +752,8 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
         {tab === 'battles' && (
           <ArenasTab
             arenas={arenas}
+            currency={currency}
+            rates={rates}
             roundSeconds={config.arena_round_seconds}
             serverOffsetMs={serverOffsetMs}
             refreshing={arenasRefreshing}

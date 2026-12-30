@@ -9,7 +9,11 @@ export type AppConfig = {
   asset: string;
   payments_enabled: boolean;
   withdrawals_enabled: boolean;
+  /** Автовыплата чеком Crypto Pay доступна (вывод включён и настроен Crypto Pay). */
+  auto_withdrawals_enabled: boolean;
   min_withdrawal: string;
+  /** Комиссия сервиса с пополнения: процент сверх суммы пополнения. */
+  deposit_fee_percent: number;
   telegram_auth_enabled: boolean;
   min_deposit: string;
   max_deposit: string;
@@ -47,14 +51,44 @@ export type Transaction = {
   created_at: string;
 };
 
+export type WithdrawalStatus = 'pending' | 'paid' | 'cancelled';
+
+export type Withdrawal = {
+  id: string;
+  amount: string;
+  contact: string;
+  status: WithdrawalStatus | string;
+  /** check — автоматический чек Crypto Pay, manual — выплатил администратор. */
+  method: 'check' | 'manual' | string | null;
+  check_url: string | null;
+  payout_error: string | null;
+  created_at: string | null;
+  paid_at: string | null;
+};
+
+export type WithdrawalResponse = Withdrawal & {
+  balance: string;
+  duplicate: boolean;
+  /** Удалось ли боту отправить чек получателю в Telegram. */
+  notified: boolean;
+};
+
+export type AdminWithdrawal = Withdrawal & {
+  telegram_id: number | null;
+  username: string | null;
+  first_name: string | null;
+};
+
 export type MeResponse = {
   min_withdrawal: string;
+  deposit_fee_percent: number;
   is_admin: boolean;
   user: UserProfile;
   balance: string;
   payments_enabled: boolean;
   asset: string;
   transactions: Transaction[];
+  withdrawals: Withdrawal[];
 };
 
 export type Participant = {
@@ -123,7 +157,12 @@ export type Invoice = {
   id: string;
   status: string;
   asset: string;
+  /** Сумма пополнения (зачисляется на баланс). */
   amount: string;
+  /** Комиссия сервиса с этого пополнения. */
+  fee: string;
+  /** Сколько платить в Crypto Pay: сумма пополнения + комиссия. */
+  pay_amount: string;
   pay_url: string | null;
   bot_invoice_url: string | null;
   mini_app_invoice_url: string | null;

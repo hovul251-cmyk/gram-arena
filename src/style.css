@@ -19,6 +19,28 @@
   --amber: #d99000;
   --amber-soft: rgba(217, 144, 0, 0.12);
   --green: #2eaa58;
+  --nav-bg: rgba(255, 255, 255, 0.92);
+  --surface-soft: rgba(0, 0, 0, 0.045);
+  --surface-soft-hover: rgba(0, 0, 0, 0.07);
+  --handle: rgba(0, 0, 0, 0.18);
+  --dash: rgba(0, 0, 0, 0.14);
+  --overlay: rgba(15, 23, 32, 0.42);
+  --spinner-track: rgba(0, 0, 0, 0.1);
+  --accent-text: #1683c9;
+  --danger: #d9485a;
+  --danger-soft: rgba(217, 72, 90, 0.1);
+  --danger-text: #c93a4d;
+  --note-text: #47657c;
+  --toast-bg: #1f2c3a;
+  --toast-text: #f5f7fa;
+  --toast-success-bg: #143a2a;
+  --toast-success-text: #b9f3c2;
+  --toast-error-bg: #4a1f22;
+  --toast-error-text: #ffd0d0;
+  --seg-active-bg: #ffffff;
+  --seg-active-text: #18212b;
+  --card-shadow: 0 10px 30px rgba(30, 50, 80, 0.07);
+  --card-shadow-hover: 0 14px 36px rgba(30, 50, 80, 0.11);
 }
 
 :root[data-telegram-color-scheme='dark'] {
@@ -35,6 +57,29 @@
   --amber: #edb765;
   --amber-soft: rgba(237, 183, 101, 0.12);
   --green: #4dcd5e;
+  --accent-soft: rgba(42, 171, 238, 0.16);
+  --nav-bg: rgba(23, 33, 43, 0.96);
+  --surface-soft: rgba(255, 255, 255, 0.06);
+  --surface-soft-hover: rgba(255, 255, 255, 0.1);
+  --handle: rgba(255, 255, 255, 0.16);
+  --dash: rgba(255, 255, 255, 0.14);
+  --overlay: rgba(4, 8, 12, 0.7);
+  --spinner-track: rgba(255, 255, 255, 0.18);
+  --accent-text: #74c6ff;
+  --danger: #ff7a86;
+  --danger-soft: rgba(255, 120, 120, 0.1);
+  --danger-text: #ff9a9a;
+  --note-text: #9fb3c4;
+  --toast-bg: #243447;
+  --toast-text: #f5f7fa;
+  --toast-success-bg: #173b2a;
+  --toast-success-text: #b9f3c2;
+  --toast-error-bg: #45201f;
+  --toast-error-text: #ffd0d0;
+  --seg-active-bg: #1e2c3a;
+  --seg-active-text: #ffffff;
+  --card-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  --card-shadow-hover: 0 14px 36px rgba(0, 0, 0, 0.32);
 }
 
 :root[data-telegram-color-scheme='dark'] body {
@@ -2689,4 +2734,725 @@ p {
   color: var(--subtext);
   font-size: 12px;
   line-height: 1.55;
+}
+
+
+/* ======================================================================
+   Тема Telegram (светлая/тёмная), снег на фоне, анимации и новые блоки
+   ====================================================================== */
+
+html,
+body {
+  background-color: var(--bg);
+}
+
+body {
+  background-image:
+    radial-gradient(70% 42% at 100% 0%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 72%),
+    radial-gradient(60% 38% at 0% 100%, rgba(155, 92, 246, 0.09), transparent 72%);
+  background-attachment: fixed;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.app-shell {
+  background: transparent;
+  isolation: isolate;
+  box-shadow: var(--card-shadow);
+}
+
+.snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Навигация и шторки */
+
+.bottom-nav {
+  background: var(--nav-bg);
+}
+
+.nav-btn:hover {
+  background: var(--surface-soft);
+}
+
+.segmented button.active {
+  background: var(--seg-active-bg);
+  color: var(--seg-active-text);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.sheet-backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.sheet {
+  border-color: var(--line);
+  box-shadow: 0 -14px 44px rgba(10, 20, 35, 0.2);
+}
+
+.sheet-handle {
+  background: var(--handle);
+}
+
+.icon-btn {
+  background: var(--surface-soft);
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.icon-btn:not(:disabled):active {
+  transform: scale(0.92);
+}
+
+.icon-btn-ghost {
+  background: var(--bg-elevated);
+}
+
+.spinner {
+  border-color: var(--spinner-track);
+  border-top-color: var(--accent);
+}
+
+.participant-empty {
+  border-color: var(--dash);
+}
+
+.avatar-chip.avatar-empty {
+  border-color: var(--dash);
+}
+
+.wheel-screen {
+  background: var(--overlay);
+}
+
+.wheel-shell {
+  background:
+    radial-gradient(120% 46% at 50% 26%, rgba(42, 171, 238, 0.1), transparent 62%),
+    var(--bg);
+}
+
+/* Текстовые акценты, читаемые в обеих темах */
+
+.balance-chip {
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--accent-text);
+}
+
+.balance-chip:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.me-badge,
+.mini-chip-me,
+.chip.active,
+.status-badge-wait,
+.dialog-chances li.is-me span {
+  color: var(--accent-text);
+}
+
+.status-badge {
+  color: var(--amber);
+  border-color: color-mix(in srgb, var(--amber) 26%, transparent);
+}
+
+.tag-own,
+.tag-live {
+  color: var(--green);
+}
+
+.form-error {
+  color: var(--danger-text);
+}
+
+.tx-negative {
+  color: var(--danger-text);
+}
+
+.row-icon-red {
+  background: var(--danger-soft);
+  color: var(--danger-text);
+}
+
+.pay-note {
+  border-color: color-mix(in srgb, var(--accent) 20%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--note-text);
+}
+
+.pay-note svg {
+  color: var(--accent);
+}
+
+.pay-note-warn {
+  border-color: color-mix(in srgb, var(--amber) 28%, transparent);
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.pay-note-muted {
+  border-color: var(--line);
+  background: var(--bg-elevated);
+  color: var(--subtext);
+}
+
+.pay-note-muted svg {
+  color: var(--hint);
+}
+
+.empty-icon {
+  color: var(--subtext);
+}
+
+.wheel-bank b {
+  color: var(--amber);
+}
+
+/* Ступица колеса всегда светлая — текст на ней должен оставаться тёмным в любой теме. */
+.wheel-hub-number {
+  color: #1f3244;
+}
+
+.wheel-hub-wait {
+  color: #33475b;
+}
+
+.wheel-hub span {
+  color: #5d7183;
+}
+
+/* Тосты: собственные цвета, не зависят от темы текста */
+
+.toast {
+  border-color: var(--line-strong);
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.toast-success {
+  border-color: rgba(77, 205, 94, 0.4);
+  background: var(--toast-success-bg);
+  color: var(--toast-success-text);
+}
+
+.toast-error {
+  border-color: rgba(255, 120, 120, 0.4);
+  background: var(--toast-error-bg);
+  color: var(--toast-error-text);
+}
+
+/* ===== Кошелёк: комиссия, вывод, история выводов ===== */
+
+.fee-breakdown {
+  display: grid;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.fee-breakdown > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.fee-breakdown span {
+  color: var(--subtext);
+}
+
+.fee-breakdown b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fee-breakdown .fee-total {
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.fee-breakdown .fee-total span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.fee-breakdown .fee-total b {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.invoice-breakdown {
+  display: block;
+  margin-top: 2px;
+  color: var(--hint);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.withdraw-section {
+  display: grid;
+  gap: 9px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.withdraw-section h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.withdraw-section > .hint {
+  margin: 0;
+}
+
+.withdraw-form {
+  display: grid;
+  gap: 10px;
+}
+
+.withdraw-form .field {
+  margin: 0;
+}
+
+.withdraw-result {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  animation: rise-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.withdraw-result b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.withdraw-result span {
+  color: var(--subtext);
+}
+
+.withdraw-result .btn {
+  margin-top: 2px;
+}
+
+.withdraw-result.is-success {
+  border-color: rgba(46, 170, 88, 0.3);
+  background: rgba(46, 170, 88, 0.08);
+}
+
+.withdraw-result.is-success b {
+  color: var(--green);
+}
+
+.withdraw-result.is-pending {
+  border-color: color-mix(in srgb, var(--amber) 32%, transparent);
+  background: var(--amber-soft);
+}
+
+.withdraw-result.is-pending b {
+  color: var(--amber);
+}
+
+.withdraw-history {
+  display: grid;
+  gap: 7px;
+  margin-top: 4px;
+}
+
+.withdraw-history-title {
+  color: var(--hint);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.withdraw-history ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.withdraw-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  animation: rise-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.withdraw-item.is-paid {
+  border-color: rgba(46, 170, 88, 0.24);
+}
+
+.withdraw-item.is-pending {
+  border-color: color-mix(in srgb, var(--amber) 30%, transparent);
+}
+
+.withdraw-item-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.withdraw-item-body b {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.withdraw-item-body b span {
+  color: var(--subtext);
+  font-weight: 500;
+}
+
+.withdraw-item-body small {
+  color: var(--hint);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.withdraw-item-error {
+  color: var(--danger-text);
+  font-size: 10.5px;
+  font-style: normal;
+  line-height: 1.4;
+}
+
+.withdraw-item-link {
+  flex: none;
+  align-self: center;
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-decoration: none;
+  padding: 6px 9px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+}
+
+/* ===== Админ-панель ===== */
+
+.admin-panel {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.admin-panel h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.admin-panel label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--subtext);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.admin-panel label + .amount-input {
+  margin-bottom: 10px;
+}
+
+.admin-submit {
+  margin-top: 2px;
+}
+
+.admin-withdraw-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-withdraw-stats {
+  margin: 4px 0 0;
+}
+
+.admin-withdraw-stats b {
+  color: var(--accent-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-refresh {
+  flex: none;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.admin-withdraw-list {
+  display: grid;
+  gap: 8px;
+}
+
+.admin-withdraw-row {
+  display: grid;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--bg);
+  animation: rise-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+.admin-withdraw-row.is-pending {
+  border-color: color-mix(in srgb, var(--amber) 32%, transparent);
+}
+
+.admin-withdraw-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.admin-withdraw-top b {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.admin-status {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.admin-status-pending {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+.admin-status-paid {
+  background: rgba(46, 170, 88, 0.12);
+  color: var(--green);
+}
+
+.admin-status-cancelled {
+  background: var(--bg-secondary);
+  color: var(--subtext);
+}
+
+.admin-withdraw-meta {
+  color: var(--hint);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.admin-withdraw-error {
+  color: var(--danger-text);
+  font-size: 11px;
+  font-style: normal;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.admin-check-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  text-decoration: none;
+  justify-self: start;
+}
+
+.admin-withdraw-actions {
+  display: grid;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.admin-withdraw-actions .btn {
+  height: 38px;
+  font-size: 12px;
+}
+
+/* ===== Анимации интерфейса ===== */
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  70% {
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes brand-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2px) rotate(-2deg);
+  }
+}
+
+@keyframes sheen {
+  from {
+    background-position: -140% 0;
+  }
+  to {
+    background-position: 240% 0;
+  }
+}
+
+@keyframes pointer-tick {
+  0%,
+  100% {
+    transform: translateX(-50%) rotate(0deg);
+  }
+  50% {
+    transform: translateX(-50%) rotate(-7deg);
+  }
+}
+
+@keyframes glow-breathe {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+.card,
+.profile-card {
+  transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-primary {
+  background-image: linear-gradient(135deg, color-mix(in srgb, var(--accent) 100%, #fff 8%), color-mix(in srgb, var(--accent) 78%, #3d7bff 22%));
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.btn-primary:hover {
+  background: color-mix(in srgb, var(--accent) 88%, #0a5c9e);
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-mark {
+    animation: brand-float 5s ease-in-out infinite;
+  }
+
+  .card,
+  .profile-card,
+  .tx-row,
+  .empty-row,
+  .withdraw-item,
+  .admin-withdraw-row,
+  .arena-card,
+  .recent-card,
+  .case-card {
+    animation: rise-in 0.34s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+
+  .info-card .info-icon,
+  .boot-icon {
+    animation: pop-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) backwards;
+  }
+
+  .wheel-glow {
+    animation: glow-breathe 3.6s ease-in-out infinite;
+  }
+
+  /* Указатель слегка подрагивает, пока колесо крутится (само колесо — 6.5s, всегда). */
+  .wheel-screen:has(.wheel-rotor.is-spinning) .wheel-pointer {
+    animation: pointer-tick 0.12s linear infinite;
+  }
+
+  .dialog-icon,
+  .success-icon {
+    animation: pop-in 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+
+  .withdraw-result,
+  .toast {
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .arena-card:hover,
+  .recent-card:hover,
+  .case-card:hover,
+  .balance-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--card-shadow-hover);
+  }
+
+  .chip:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    color: var(--accent-text);
+  }
+
+  .btn-secondary:hover {
+    border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  }
+}
+
+/* Обложка профиля в светлой теме — мягкий голубой градиент вместо тёмного */
+
+:root:not([data-telegram-color-scheme='dark']) .profile-cover {
+  background: linear-gradient(120deg, #c7e6ff, #d9e2ff 55%, #e8dcff);
+}
+
+:root:not([data-telegram-color-scheme='dark']) .profile-cover::after {
+  background: radial-gradient(circle, rgba(42, 171, 238, 0.34), transparent 65%);
 }

@@ -64,6 +64,13 @@ export function signedUsdt(value: string): string {
   return `${sign}${Math.abs(amount).toFixed(2)} USDT`;
 }
 
+/** Знаковая сумма операции в выбранной валюте отображения. */
+export function signedMoney(value: string, currency: Currency, rates: DisplayRates): string {
+  const amount = usdtNumber(value);
+  const sign = amount > 0 ? '+' : amount < 0 ? '−' : '';
+  return `${sign}${formatMoney(Math.abs(amount), currency, rates)}`;
+}
+
 /** Набор быстрых ставок от минимальной до максимальной (в центах). */
 export function stakePresets(minCents: number, maxCents: number, multiplier = 10): number[] {
   const candidates = [

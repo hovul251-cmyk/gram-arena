@@ -15,7 +15,7 @@ import {
   formatDateTime,
   formatMoney,
   formatRate,
-  signedUsdt,
+  signedMoney,
   usdtNumber,
 } from '../format';
 import type { AppConfig, Currency, DisplayRates, MeResponse, Transaction } from '../types';
@@ -35,21 +35,41 @@ function fullName(firstName: string, lastName: string | null): string {
   return [firstName, lastName].filter((part) => part && part.trim()).join(' ').trim() || 'Гость';
 }
 
+/** Процент комиссии без лишних нулей: 1 → «1», 1.5 → «1,5». */
+function formatFeePercent(value: number): string {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+}
+
 function transactionIcon(kind: string) {
   if (kind === 'deposit') return <ArrowDownToLine size={17} />;
   if (kind === 'arena_win') return <Trophy size={17} />;
   if (kind === 'arena_entry') return <Swords size={17} />;
+  if (kind === 'withdrawal_hold') return <ArrowUpFromLine size={17} />;
+  if (kind === 'withdrawal_refund') return <ArrowDownToLine size={17} />;
   return <History size={17} />;
 }
 
-function TransactionRow({ transaction }: { transaction: Transaction }) {
+function TransactionRow({
+  transaction,
+  currency,
+  rates,
+}: {
+  transaction: Transaction;
+  currency: Currency;
+  rates: DisplayRates;
+}) {
   const amount = usdtNumber(transaction.amount);
   const tone = amount > 0 ? 'tx-positive' : amount < 0 ? 'tx-negative' : '';
+  const isIncoming =
+    transaction.kind === 'deposit' ||
+    transaction.kind === 'arena_win' ||
+    transaction.kind === 'withdrawal_refund' ||
+    (amount > 0 && transaction.kind !== 'arena_entry');
   const iconTone =
-    transaction.kind === 'deposit' || transaction.kind === 'arena_win'
-      ? 'row-icon-green'
-      : transaction.kind === 'arena_entry'
-        ? 'row-icon-red'
+    transaction.kind === 'arena_entry' || transaction.kind === 'withdrawal_hold' || amount < 0
+      ? 'row-icon-red'
+      : isIncoming
+        ? 'row-icon-green'
         : '';
   return (
     <li className="tx-row">
@@ -60,7 +80,7 @@ function TransactionRow({ transaction }: { transaction: Transaction }) {
         <b>{transaction.title}</b>
         <span>{formatDateTime(transaction.created_at)}</span>
       </div>
-      <b className={`tx-amount ${tone}`}>{signedUsdt(transaction.amount)}</b>
+      <b className={`tx-amount ${tone}`}>{signedMoney(transaction.amount, currency, rates)}</b>
     </li>
   );
 }
@@ -171,7 +191,12 @@ export function ProfileTab({
         <div className="pay-note">
           <ShieldCheck size={14} />
           <span>
-            Пополнение — в USDT через Crypto Pay. Вывод средств пока не подключён.
+            Пополнение — в USDT через Crypto Pay (комиссия сервиса {formatFeePercent(config.deposit_fee_percent)}%).
+            {config.withdrawals_enabled
+              ? config.auto_withdrawals_enabled
+                ? ` Вывод USDT — от ${formatMoney(config.min_withdrawal, currency, rates)}: бот сразу создаёт чек Crypto Pay и присылает его в Telegram.`
+                : ` Вывод USDT — от ${formatMoney(config.min_withdrawal, currency, rates)}: заявку завершает администратор.`
+              : ' Вывод временно недоступен.'}
           </span>
         </div>
       ) : (
@@ -220,7 +245,12 @@ export function ProfileTab({
       ) : (
         <ul className="tx-list">
           {me.transactions.map((transaction) => (
-            <TransactionRow key={transaction.id} transaction={transaction} />
+            <TransactionRow
+              key={transaction.id}
+              transaction={transaction}
+              currency={currency}
+              rates={rates}
+            />
           ))}
         </ul>
       )}
