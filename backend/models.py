@@ -149,6 +149,76 @@ class AdminCredit(Base):
     balance_after_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
+class CaseOpening(Base):
+    __tablename__ = "case_openings"
+
+    # id = request_id клиента (UUID): повтор с тем же id не открывает кейс заново.
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    case_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    price_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    payout_micro: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    # Индекс приза в списке кейса (на нём останавливается лента) и выпавший тикет розыгрыша.
+    prize_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    roll: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class GiftCode(Base):
+    __tablename__ = "gift_codes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    # Цифровой код, который пользователь указывает в комментарии к подарку.
+    code: Mapped[str] = mapped_column(String(16), unique=True, nullable=False, index=True)
+    # active — код можно использовать; expired — срок вышел, нужен новый.
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class GiftCredit(Base):
+    __tablename__ = "gift_credits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    code_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("gift_codes.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Отпечаток подарка в Telegram: один и тот же подарок нельзя зачислить дважды.
+    gift_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    gift_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    gift_emoji: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    star_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    gross_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    fee_micro: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    credit_micro: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sender_telegram_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    send_date: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class ChatMessage(Base):
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    text: Mapped[str] = mapped_column(String(300), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
 class AppSetting(Base):
     __tablename__ = "app_settings"
 

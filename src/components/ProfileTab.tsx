@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  Boxes,
+  Gift,
   History,
   Info,
   Lock,
@@ -46,6 +48,9 @@ function transactionIcon(kind: string) {
   if (kind === 'arena_entry') return <Swords size={17} />;
   if (kind === 'withdrawal_hold') return <ArrowUpFromLine size={17} />;
   if (kind === 'withdrawal_refund') return <ArrowDownToLine size={17} />;
+  if (kind === 'case_open') return <Boxes size={17} />;
+  if (kind === 'case_win') return <Gift size={17} />;
+  if (kind === 'gift_deposit') return <Gift size={17} />;
   return <History size={17} />;
 }
 
@@ -62,7 +67,9 @@ function TransactionRow({
   const tone = amount > 0 ? 'tx-positive' : amount < 0 ? 'tx-negative' : '';
   const isIncoming =
     transaction.kind === 'deposit' ||
+    transaction.kind === 'gift_deposit' ||
     transaction.kind === 'arena_win' ||
+    transaction.kind === 'case_win' ||
     transaction.kind === 'withdrawal_refund' ||
     (amount > 0 && transaction.kind !== 'arena_entry');
   const iconTone =

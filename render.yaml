@@ -57,3 +57,13 @@ services:
         value: "100"
       - key: MAX_ACTIVE_INVOICES
         value: "20"
+      # Оплата подарками Telegram Stars. GIFT_TARGET — аккаунт-получатель подарков
+      # (по умолчанию администратор); очистите значение, чтобы выключить подарки.
+      - key: GIFT_TARGET
+        value: "8207440476"
+      - key: GIFT_TARGET_USERNAME
+        sync: false
+      - key: GIFT_STARS_PER_USDT
+        value: "100"
+      - key: GIFT_CODE_TTL_SECONDS
+        value: "86400"

@@ -27,6 +27,12 @@ export type AppConfig = {
   stake_multiplier: number;
   max_stake: string;
   display_rates: DisplayRates;
+  /** Оплата подарками Telegram доступна (настроены бот и аккаунт-получатель). */
+  gift_payments_enabled: boolean;
+  /** @username аккаунта-получателя подарков (если известен). */
+  gift_target_username: string | null;
+  /** Курс зачисления: сколько Stars соответствует 1 USDT. */
+  gift_stars_per_usdt: number;
 };
 
 export type UserProfile = {
@@ -189,4 +195,111 @@ export type CreateArenaPayload = {
   min_stake: string;
   max_players: number;
   stake: string;
+};
+
+export type CasePrize = {
+  index: number;
+  payout: string;
+  weight: number;
+  chance: number;
+};
+
+export type CaseInfo = {
+  id: string;
+  title: string;
+  price: string;
+  enabled: boolean;
+  prizes: CasePrize[];
+};
+
+export type CasesResponse = {
+  cases: CaseInfo[];
+  server_time: string;
+};
+
+export type CaseOpening = {
+  id: string;
+  case_id: string;
+  price: string;
+  payout: string;
+  prize_index: number;
+  created_at: string | null;
+};
+
+export type CaseOpenResponse = {
+  opening: CaseOpening;
+  balance: string;
+  duplicate: boolean;
+  server_time: string;
+};
+
+export type ChatAuthor = {
+  name: string;
+  username: string | null;
+  photo_url: string | null;
+  is_admin: boolean;
+};
+
+export type ChatMessage = {
+  id: number;
+  text: string;
+  created_at: string | null;
+  author: ChatAuthor;
+  is_me: boolean;
+};
+
+export type ChatMessagesResponse = {
+  messages: ChatMessage[];
+  server_time: string;
+  max_length: number;
+  is_admin: boolean;
+  has_more: boolean;
+};
+
+export type ChatSendResponse = {
+  message: ChatMessage;
+  server_time: string;
+};
+
+export type GiftCode = {
+  id: string;
+  code: string;
+  status: string;
+  created_at: string | null;
+  expires_at: string | null;
+};
+
+export type GiftCredit = {
+  id: number;
+  gift_id: string | null;
+  emoji: string | null;
+  stars: number;
+  gross: string;
+  fee: string;
+  credit: string;
+  send_date: string | null;
+  created_at: string | null;
+};
+
+export type GiftState = {
+  enabled: boolean;
+  linked: boolean;
+  target: string | null;
+  target_username: string | null;
+  stars_per_usdt: number;
+  fee_percent: number;
+  active_code: GiftCode | null;
+  recent_credits: GiftCredit[];
+};
+
+export type GiftIntentResponse = GiftState & { created: boolean };
+
+export type GiftCheckResponse = GiftState & {
+  credited: boolean;
+  amount: string;
+  gross: string;
+  fee: string;
+  stars: number;
+  credits: GiftCredit[];
+  balance: string;
 };

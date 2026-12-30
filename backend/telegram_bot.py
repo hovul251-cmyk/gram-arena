@@ -64,6 +64,26 @@ class TelegramBotClient:
             raise TelegramError(description or "Telegram Bot API отклонил запрос")
         return parsed.get("result")
 
+    def get_user_gifts(
+        self, user_id: int, *, offset: str = "", limit: int = 100
+    ) -> dict[str, Any]:
+        """Подарки, которыми владеет пользователь (включая полученные с комментарием)."""
+        payload: dict[str, Any] = {"user_id": int(user_id), "limit": int(limit)}
+        if offset:
+            payload["offset"] = offset
+        result = self._call("getUserGifts", payload)
+        return result if isinstance(result, dict) else {"total_count": 0, "gifts": []}
+
+    def get_chat_gifts(
+        self, chat_id: int | str, *, offset: str = "", limit: int = 100
+    ) -> dict[str, Any]:
+        """Подарки, которыми владеет канал/чат (бот должен видеть их в чате)."""
+        payload: dict[str, Any] = {"chat_id": chat_id, "limit": int(limit)}
+        if offset:
+            payload["offset"] = offset
+        result = self._call("getChatGifts", payload)
+        return result if isinstance(result, dict) else {"total_count": 0, "gifts": []}
+
     def send_message(
         self,
         chat_id: int,

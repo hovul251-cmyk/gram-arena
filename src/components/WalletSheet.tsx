@@ -26,11 +26,15 @@ import type {
   Withdrawal,
   WithdrawalResponse,
 } from '../types';
+import { GiftDeposit } from './GiftDeposit';
 import { Sheet } from './Sheet';
+
+type ToastKind = 'info' | 'success' | 'error';
 
 type WalletSheetProps = {
   config: AppConfig;
   me: MeResponse;
+  token: string;
   currency: Currency;
   rates: DisplayRates;
   invoice: Invoice | null;
@@ -39,6 +43,10 @@ type WalletSheetProps = {
   onDeposit: (amount: string) => Promise<void>;
   onCheck: (invoiceId: string) => Promise<void>;
   onWithdrawal: (amount: string, contact: string) => Promise<WithdrawalResponse>;
+  onBalance: (balance: string) => void;
+  onRefreshMe: () => void;
+  onToast: (text: string, kind?: ToastKind) => void;
+  onApiFailure: (error: unknown) => void;
 };
 
 const DEPOSIT_PRESETS_CENTS = [5_00, 10_00, 25_00, 50_00, 100_00];
@@ -105,6 +113,7 @@ function WithdrawalRow({
 export function WalletSheet({
   config,
   me,
+  token,
   currency,
   rates,
   invoice,
@@ -113,6 +122,10 @@ export function WalletSheet({
   onDeposit,
   onCheck,
   onWithdrawal,
+  onBalance,
+  onRefreshMe,
+  onToast,
+  onApiFailure,
 }: WalletSheetProps) {
   const tg = initTelegram();
   const money = (value: string | number) => formatMoney(value, currency, rates);
@@ -404,6 +417,16 @@ export function WalletSheet({
           </p>
         </div>
       )}
+
+      <GiftDeposit
+        token={token}
+        currency={currency}
+        rates={rates}
+        onBalance={onBalance}
+        onRefreshMe={onRefreshMe}
+        onToast={onToast}
+        onApiFailure={onApiFailure}
+      />
 
       {config.withdrawals_enabled && (
         <section className="withdraw-section" aria-label="Вывод USDT">

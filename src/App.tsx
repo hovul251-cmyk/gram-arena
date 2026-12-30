@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Boxes,
+  MessageCircle,
   RefreshCw,
   ServerOff,
   Swords,
@@ -32,11 +33,12 @@ import { ArenaWheelScreen } from './components/ArenaWheelScreen';
 import { AdminPanel } from './components/AdminPanel';
 import { ArenasTab } from './components/ArenasTab';
 import { CasesTab } from './components/CasesTab';
+import { ChatTab } from './components/ChatTab';
 import { ProfileTab } from './components/ProfileTab';
 import { Snowfall } from './components/Snowfall';
 import { WalletSheet } from './components/WalletSheet';
 
-type Tab = 'battles' | 'cases' | 'profile';
+type Tab = 'battles' | 'cases' | 'chat' | 'profile';
 type Phase = 'loading' | 'no-backend' | 'error' | 'ready';
 type ToastKind = 'info' | 'success' | 'error';
 type Toast = { id: number; text: string; kind: ToastKind };
@@ -58,6 +60,7 @@ const CURRENCY_KEY = 'arena:display-currency';
 const TAB_SUBTITLE: Record<Tab, string> = {
   battles: 'PvP-батлы',
   cases: 'Кейсы',
+  chat: 'Чат',
   profile: 'Профиль',
 };
 
@@ -675,6 +678,10 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
 
   const openWallet = useCallback(() => setWalletOpen(true), []);
 
+  const applyBalance = useCallback((balance: string) => {
+    setMe((prev) => (prev ? { ...prev, balance } : prev));
+  }, []);
+
   const closeWallet = useCallback(() => {
     setWalletOpen(false);
     if (invoiceRef.current?.credited) updateInvoice(null);
@@ -763,7 +770,23 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
           />
         )}
 
-        {tab === 'cases' && <CasesTab />}
+        {tab === 'cases' && (
+          <CasesTab
+            token={token}
+            balance={me.balance}
+            currency={currency}
+            rates={rates}
+            onBalance={applyBalance}
+            onRefreshMe={() => void refreshMe(true)}
+            onOpenWallet={openWallet}
+            onToast={showToast}
+            onApiFailure={handleApiFailure}
+          />
+        )}
+
+        {tab === 'chat' && (
+          <ChatTab token={token} onApiFailure={handleApiFailure} onToast={showToast} />
+        )}
 
         {tab === 'profile' && (
           <>
@@ -803,6 +826,15 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
         </button>
         <button
           type="button"
+          className={tab === 'chat' ? 'nav-btn active' : 'nav-btn'}
+          aria-current={tab === 'chat' ? 'page' : undefined}
+          onClick={() => changeTab('chat')}
+        >
+          <MessageCircle />
+          <span>Чат</span>
+        </button>
+        <button
+          type="button"
           className={tab === 'profile' ? 'nav-btn active' : 'nav-btn'}
           aria-current={tab === 'profile' ? 'page' : undefined}
           onClick={() => changeTab('profile')}
@@ -816,6 +848,7 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
         <WalletSheet
           config={config}
           me={me}
+          token={token}
           currency={currency}
           rates={rates}
           invoice={invoice}
@@ -824,6 +857,10 @@ type PendingWithdrawal = { amount: string; contact: string; requestId: string };
           onDeposit={createDeposit}
           onCheck={checkInvoice}
           onWithdrawal={handleWithdrawal}
+          onBalance={applyBalance}
+          onRefreshMe={() => void refreshMe(true)}
+          onToast={showToast}
+          onApiFailure={handleApiFailure}
         />
       )}
 

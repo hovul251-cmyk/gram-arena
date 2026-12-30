@@ -13,6 +13,8 @@ except Exception:  # pragma: no cover - dotenv не обязателен в пр
     pass
 
 MICRO = 1_000_000
+# Единственный администратор Arena (Telegram ID).
+ADMIN_TELEGRAM_ID = 8207440476
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -96,6 +98,15 @@ class Settings:
     display_rub_rate: Decimal = Decimal("92")
     display_stars_rate: Decimal = Decimal("100")
     max_active_invoices: int = 20
+    # Оплата подарками Telegram: @username канала/чата, числовой ID пользователя или
+    # отрицательный ID чата, куда пользователи отправляют подарки с кодом в комментарии.
+    # По умолчанию — аккаунт администратора; пустое значение отключает оплату подарками.
+    gift_target: str = str(ADMIN_TELEGRAM_ID)
+    gift_target_username: str = ""
+    # Сколько Stars соответствует 1 USDT при зачислении подарка на баланс.
+    gift_stars_per_usdt: Decimal = Decimal("100")
+    # Срок действия кода в комментарии к подарку (секунды).
+    gift_code_ttl_seconds: int = 86400
 
     @property
     def origins(self) -> list[str]:
@@ -108,8 +119,21 @@ class Settings:
     def crypto_enabled(self) -> bool:
         return bool(self.crypto_pay_token.strip())
 
+    @property
+    def gift_enabled(self) -> bool:
+        return bool(self.bot_token.strip() and self.gift_target.strip())
+
+    @property
+    def gift_target_username_display(self) -> str | None:
+        """Username аккаунта-получателя подарков для ссылки t.me (если известен)."""
+        target = self.gift_target.strip()
+        if target.startswith("@"):
+            return target[1:] or None
+        return self.gift_target_username.strip().lstrip("@") or None
+
     @classmethod
     def from_env(cls) -> "Settings":
+        display_stars_rate = _env_decimal("DISPLAY_STARS_RATE", "100")
         return cls(
             database_url=normalize_database_url(
                 os.getenv("DATABASE_URL", "sqlite:///data/arena.db")
@@ -146,8 +170,15 @@ class Settings:
             ),
             withdrawals_enabled=_env_bool("WITHDRAWALS_ENABLED", True),
             display_rub_rate=_env_decimal("DISPLAY_RUB_RATE", "92"),
-            display_stars_rate=_env_decimal("DISPLAY_STARS_RATE", "100"),
+            display_stars_rate=display_stars_rate,
             max_active_invoices=_env_int("MAX_ACTIVE_INVOICES", 20),
+            gift_target=os.getenv("GIFT_TARGET", str(ADMIN_TELEGRAM_ID)).strip(),
+            gift_target_username=os.getenv("GIFT_TARGET_USERNAME", "").strip().lstrip("@"),
+            gift_stars_per_usdt=max(
+                Decimal("1"),
+                _env_decimal("GIFT_STARS_PER_USDT", str(display_stars_rate)),
+            ),
+            gift_code_ttl_seconds=max(300, _env_int("GIFT_CODE_TTL_SECONDS", 86400)),
         )
 
     # Удобные micro-значения

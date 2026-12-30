@@ -3,9 +3,16 @@ import type {
   ArenaResponse,
   ArenasResponse,
   AuthResponse,
+  CaseOpenResponse,
+  CasesResponse,
+  ChatMessagesResponse,
+  ChatSendResponse,
   CreateArenaPayload,
   CreateArenaResponse,
   DepositResponse,
+  GiftCheckResponse,
+  GiftIntentResponse,
+  GiftState,
   GuestProfile,
   JoinArenaResponse,
   MeResponse,
@@ -61,7 +68,7 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = {
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'DELETE';
   body?: unknown;
   token?: string | null;
 };
@@ -175,4 +182,43 @@ export const api = {
       method: 'POST',
       token,
     }),
+
+  getCases: (token: string) => request<CasesResponse>('/api/cases', { token }),
+
+  openCase: (token: string, caseId: string, requestId: string) =>
+    request<CaseOpenResponse>(`/api/cases/${encodeURIComponent(caseId)}/open`, {
+      method: 'POST',
+      token,
+      body: { request_id: requestId },
+    }),
+
+  getChatMessages: (token: string, options: { afterId?: number; beforeId?: number; limit?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (options.afterId) params.set('after_id', String(options.afterId));
+    if (options.beforeId) params.set('before_id', String(options.beforeId));
+    if (options.limit) params.set('limit', String(options.limit));
+    const query = params.toString();
+    return request<ChatMessagesResponse>(`/api/chat/messages${query ? `?${query}` : ''}`, { token });
+  },
+
+  sendChatMessage: (token: string, text: string) =>
+    request<ChatSendResponse>('/api/chat/messages', {
+      method: 'POST',
+      token,
+      body: { text },
+    }),
+
+  deleteChatMessage: (token: string, messageId: number) =>
+    request<{ ok: boolean }>(`/api/chat/messages/${encodeURIComponent(String(messageId))}`, {
+      method: 'DELETE',
+      token,
+    }),
+
+  getGiftState: (token: string) => request<GiftState>('/api/wallet/gifts', { token }),
+
+  createGiftCode: (token: string) =>
+    request<GiftIntentResponse>('/api/wallet/gifts/intent', { method: 'POST', token }),
+
+  checkGift: (token: string) =>
+    request<GiftCheckResponse>('/api/wallet/gifts/check', { method: 'POST', token }),
 };

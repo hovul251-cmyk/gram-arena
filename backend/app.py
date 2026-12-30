@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 
-from fastapi import Depends, FastAPI, Header, Request
+from fastapi import Depends, FastAPI, Header, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -15,7 +15,9 @@ from .auth import (
     get_optional_user,
     login_telegram_user,
 )
-from .config import Settings, ensure_sqlite_dir
+from .cases import list_cases, open_case
+from .chat import delete_chat_message, list_chat_messages, post_chat_message
+from .config import ADMIN_TELEGRAM_ID, Settings, ensure_sqlite_dir
 from .crypto_pay import CryptoPayClient
 from .db import Base, build_engine, ensure_column, make_session_factory
 from .deps import get_crypto, get_db, get_settings, get_telegram
@@ -27,12 +29,15 @@ from .game import (
     join_arena,
     list_arenas,
 )
+from .gifts import build_gift_state, check_gifts, create_gift_code
 from .models import AdminCredit, Arena, CryptoInvoice, LedgerEntry, User, Withdrawal
 from .locks import WRITE_LOCK
 from .money import format_micro, parse_usdt_micro
 from .schemas import (
     AdminCreditRequest,
     WithdrawalRequest,
+    CaseOpenRequest,
+    ChatMessageRequest,
     CreateArenaRequest,
     DepositRequest,
     GuestAuthRequest,
@@ -52,9 +57,6 @@ from .withdrawals import (
     create_withdrawal,
     recent_user_withdrawals,
 )
-
-ADMIN_TELEGRAM_ID = 8207440476
-
 
 def _require_admin(user: User) -> None:
     if user.telegram_id != ADMIN_TELEGRAM_ID:
@@ -83,6 +85,9 @@ def public_config(settings: Settings) -> dict:
             "RUB": float(settings.display_rub_rate),
             "STARS": float(settings.display_stars_rate),
         },
+        "gift_payments_enabled": settings.gift_enabled,
+        "gift_target_username": settings.gift_target_username_display,
+        "gift_stars_per_usdt": float(settings.gift_stars_per_usdt),
     }
 
 
@@ -368,6 +373,74 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             arena_id=arena_id,
             stake=payload.stake,
         )
+
+    @app.get("/api/cases")
+    def cases(
+        user: User = Depends(get_current_user),
+    ) -> dict:
+        return list_cases()
+
+    @app.post("/api/cases/{case_id}/open")
+    def case_open(
+        case_id: str,
+        payload: CaseOpenRequest,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> dict:
+        return open_case(db, user, case_id=case_id, request_id=payload.request_id)
+
+    @app.get("/api/chat/messages")
+    def chat_messages(
+        after_id: int | None = Query(default=None, ge=1),
+        before_id: int | None = Query(default=None, ge=1),
+        limit: int = Query(default=80, ge=1, le=100),
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> dict:
+        return list_chat_messages(
+            db, user, after_id=after_id, before_id=before_id, limit=limit
+        )
+
+    @app.post("/api/chat/messages")
+    def chat_send(
+        payload: ChatMessageRequest,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> dict:
+        return post_chat_message(db, user, payload.text)
+
+    @app.delete("/api/chat/messages/{message_id}")
+    def chat_delete(
+        message_id: int,
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> dict:
+        return delete_chat_message(db, user, message_id)
+
+    @app.get("/api/wallet/gifts")
+    def wallet_gifts(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+    ) -> dict:
+        return build_gift_state(db, settings_, user)
+
+    @app.post("/api/wallet/gifts/intent")
+    def wallet_gifts_intent(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+    ) -> dict:
+        return create_gift_code(db, settings_, user)
+
+    @app.post("/api/wallet/gifts/check")
+    def wallet_gifts_check(
+        user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+        settings_: Settings = Depends(get_settings),
+        telegram: TelegramBotClient = Depends(get_telegram),
+    ) -> dict:
+        return check_gifts(db, settings_, telegram, user)
 
     @app.post("/api/wallet/deposit")
     def wallet_deposit(

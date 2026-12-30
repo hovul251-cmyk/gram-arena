@@ -118,6 +118,35 @@ class FakeTelegram:
     def __init__(self) -> None:
         self.messages: list[dict] = []
         self.fail = False
+        self.user_gifts: dict[int, list[dict]] = {}
+        self.chat_gifts: dict[str, list[dict]] = {}
+        self.gift_calls: list[tuple] = []
+        self.gift_fail = False
+
+    def _gift_page(self, items: list[dict], offset: str, limit: int) -> dict:
+        try:
+            start = int(offset) if offset else 0
+        except ValueError:
+            start = 0
+        page = items[start : start + limit]
+        next_offset = str(start + limit) if start + limit < len(items) else ""
+        return {"total_count": len(items), "gifts": page, **({"next_offset": next_offset} if next_offset else {})}
+
+    def get_user_gifts(self, user_id: int, *, offset: str = "", limit: int = 100) -> dict:
+        from backend.telegram_bot import TelegramError
+
+        if self.gift_fail:
+            raise TelegramError("Bad Request: method not available")
+        self.gift_calls.append(("user", int(user_id), offset))
+        return self._gift_page(self.user_gifts.get(int(user_id), []), offset, limit)
+
+    def get_chat_gifts(self, chat_id, *, offset: str = "", limit: int = 100) -> dict:
+        from backend.telegram_bot import TelegramError
+
+        if self.gift_fail:
+            raise TelegramError("Bad Request: chat not found")
+        self.gift_calls.append(("chat", str(chat_id), offset))
+        return self._gift_page(self.chat_gifts.get(str(chat_id), []), offset, limit)
 
     def send_message(
         self,
@@ -1500,3 +1529,533 @@ def test_withdrawal_checks_forbidden_stays_pending_with_hint(client: TestClient,
     assert retry.status_code == 200, retry.text
     assert retry.json()["status"] == "paid" and retry.json()["method"] == "check"
     assert len(telegram.messages) == messages_before + 1
+
+
+def test_case_catalog_and_prize_thresholds(client: TestClient) -> None:
+    import backend.cases as cases
+
+    # Каталог кейсов доступен только с сессией.
+    assert client.get("/api/cases").status_code == 401
+
+    _, headers = make_guest(client, "Кейс")
+    response = client.get("/api/cases", headers=headers)
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert len(data["cases"]) == 1
+    case = data["cases"][0]
+    assert case["id"] == "valmorov" and case["title"] == "Вальморов"
+    assert case["price"] == "1.00" and case["enabled"] is True
+
+    prizes = case["prizes"]
+    assert [p["index"] for p in prizes] == list(range(7))
+    assert [p["payout"] for p in prizes] == [
+        "0.00",
+        "0.20",
+        "0.40",
+        "0.80",
+        "1.00",
+        "2.00",
+        "3.00",
+    ]
+    chances = [p["chance"] for p in prizes]
+    assert chances == [25.0, 22.0, 19.0, 15.0, 10.0, 6.0, 3.0]
+    assert sum(chances) == 100.0
+    # Чем крупнее выигрыш, тем меньше шанс.
+    assert all(bigger > smaller for bigger, smaller in zip(chances, chances[1:]))
+    assert sum(p["weight"] for p in prizes) == 10_000
+    assert cases.TOTAL_WEIGHT == 10_000
+    assert cases.CASE_PRICE_MICRO == 1_000_000
+
+    # Границы взвешенного выбора: тикет попадает ровно в свой приз.
+    boundaries = [
+        (0, 0),
+        (2_499, 0),
+        (2_500, 1),
+        (4_699, 1),
+        (4_700, 2),
+        (6_599, 2),
+        (6_600, 3),
+        (8_099, 3),
+        (8_100, 4),
+        (9_099, 4),
+        (9_100, 5),
+        (9_699, 5),
+        (9_700, 6),
+        (9_999, 6),
+    ]
+    for ticket, expected in boundaries:
+        assert cases.pick_prize_index(ticket) == expected, ticket
+
+
+def test_case_open_every_prize_payout(client: TestClient, app, monkeypatch) -> None:
+    from uuid import uuid4
+
+    import backend.cases as cases
+
+    _, headers = make_guest(client, "Все призы")
+    assert topup(client, headers, "10") == "10.00"
+
+    rolls: list[int] = []
+    balance = 10.0
+    tiers = [0.0, 0.2, 0.4, 0.8, 1.0, 2.0, 3.0]
+    for index, (ticket, payout) in enumerate(zip([0, 2_500, 4_700, 6_600, 8_100, 9_100, 9_700], tiers)):
+        monkeypatch.setattr(cases.secrets, "randbelow", lambda total, t=ticket: rolls.append(total) or t)
+        response = client.post(
+            "/api/cases/valmorov/open", json={"request_id": str(uuid4())}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data["duplicate"] is False
+        assert data["opening"]["prize_index"] == index
+        assert data["opening"]["payout"] == f"{payout:.2f}"
+        assert data["opening"]["price"] == "1.00"
+        balance = round(balance - 1.0 + payout, 2)
+        assert data["balance"] == f"{balance:.2f}"
+    # Генератор получает полный диапазон весов; 10 - 7 + 7.40 = 10.40.
+    assert rolls == [10_000] * 7
+    assert balance == 10.4
+    assert client.get("/api/me", headers=headers).json()["balance"] == "10.40"
+
+
+def test_case_open_charges_once_and_is_idempotent(client: TestClient, app, monkeypatch) -> None:
+    from uuid import uuid4
+
+    import backend.cases as cases
+
+    _, headers = make_guest(client, "Крутит")
+
+    # Без денег открыть нельзя — баланс не уходит в минус.
+    poor = client.post(
+        "/api/cases/valmorov/open", json={"request_id": str(uuid4())}, headers=headers
+    )
+    assert poor.status_code == 400
+    assert poor.json()["error"]["code"] == "insufficient_funds"
+    # Неизвестный кейс, неверный request_id и запрос без сессии.
+    assert client.post(
+        "/api/cases/unknown/open", json={"request_id": str(uuid4())}, headers=headers
+    ).status_code == 404
+    assert client.post(
+        "/api/cases/valmorov/open", json={"request_id": "not-a-uuid"}, headers=headers
+    ).status_code == 422
+    assert client.post(
+        "/api/cases/valmorov/open", json={"request_id": str(uuid4())}
+    ).status_code == 401
+
+    assert topup(client, headers, "10") == "10.00"
+    tickets = iter([9_700, 0])
+    monkeypatch.setattr(cases.secrets, "randbelow", lambda total: next(tickets))
+
+    # 3.00 USDT: списано 1.00, начислено 3.00 → баланс 12.00.
+    win_id = str(uuid4())
+    won = client.post("/api/cases/valmorov/open", json={"request_id": win_id}, headers=headers)
+    assert won.status_code == 200, won.text
+    won_data = won.json()
+    assert won_data["duplicate"] is False
+    assert won_data["balance"] == "12.00"
+    assert won_data["opening"] == {
+        "id": win_id,
+        "case_id": "valmorov",
+        "price": "1.00",
+        "payout": "3.00",
+        "prize_index": 6,
+        "created_at": won_data["opening"]["created_at"],
+    }
+    assert won_data["opening"]["created_at"]
+
+    # Повтор того же запроса (например, после обрыва сети) — тот же результат,
+    # без второго списания и без нового розыгрыша.
+    again = client.post("/api/cases/valmorov/open", json={"request_id": win_id}, headers=headers)
+    assert again.status_code == 200, again.text
+    assert again.json()["duplicate"] is True
+    assert again.json()["balance"] == "12.00"
+    assert again.json()["opening"] == won_data["opening"]
+    me = client.get("/api/me", headers=headers).json()
+    assert me["balance"] == "12.00"
+    assert [t["kind"] for t in me["transactions"]][:2] == ["case_win", "case_open"]
+    assert [t["amount"] for t in me["transactions"]][:2] == ["3.00", "-1.00"]
+    assert "Вальморов" in me["transactions"][0]["title"]
+
+    # Чужой request_id использовать нельзя: 409 и баланс не меняется.
+    _, other = make_guest(client, "Другой")
+    assert topup(client, other, "5") == "5.00"
+    conflict = client.post("/api/cases/valmorov/open", json={"request_id": win_id}, headers=other)
+    assert conflict.status_code == 409
+    assert conflict.json()["error"]["code"] == "case_conflict"
+    assert client.get("/api/me", headers=other).json()["balance"] == "5.00"
+
+    # «Ничего»: списана только цена кейса; записи case_win нет.
+    empty = client.post(
+        "/api/cases/valmorov/open", json={"request_id": str(uuid4())}, headers=headers
+    )
+    assert empty.status_code == 200, empty.text
+    assert empty.json()["duplicate"] is False
+    assert empty.json()["balance"] == "11.00"
+    assert empty.json()["opening"]["payout"] == "0.00"
+    assert empty.json()["opening"]["prize_index"] == 0
+    me = client.get("/api/me", headers=headers).json()
+    assert [t["kind"] for t in me["transactions"]][:3] == ["case_open", "case_win", "case_open"]
+    assert [t["amount"] for t in me["transactions"]][:3] == ["-1.00", "3.00", "-1.00"]
+
+    # Тратим остаток до нуля (все открытия — «ничего») и проверяем отказ.
+    monkeypatch.setattr(cases.secrets, "randbelow", lambda total: 0)
+    last = None
+    for _ in range(11):
+        last = client.post(
+            "/api/cases/valmorov/open", json={"request_id": str(uuid4())}, headers=headers
+        )
+        assert last.status_code == 200, last.text
+    assert last is not None and last.json()["balance"] == "0.00"
+    broke = client.post(
+        "/api/cases/valmorov/open", json={"request_id": str(uuid4())}, headers=headers
+    )
+    assert broke.status_code == 400
+    assert broke.json()["error"]["code"] == "insufficient_funds"
+    assert client.get("/api/me", headers=headers).json()["balance"] == "0.00"
+
+
+def test_chat_messages_post_list_and_pagination(client: TestClient) -> None:
+    assert client.get("/api/chat/messages").status_code == 401
+    assert client.post("/api/chat/messages", json={"text": "привет"}).status_code == 401
+
+    _, alice = make_guest(client, "Алиса", "alice_chat")
+    _, bob = make_guest(client, "Боб", "bob_chat")
+
+    empty = client.get("/api/chat/messages", headers=alice)
+    assert empty.status_code == 200, empty.text
+    body = empty.json()
+    assert body["messages"] == []
+    assert body["max_length"] == 300
+    assert body["is_admin"] is False
+    assert body["server_time"]
+
+    # Пустое сообщение и слишком длинное не принимаются.
+    blank = client.post("/api/chat/messages", json={"text": "   \n  "}, headers=alice)
+    assert blank.status_code == 400
+    assert blank.json()["error"]["code"] == "chat_empty"
+    assert client.post("/api/chat/messages", json={"text": ""}, headers=alice).status_code == 422
+    assert client.post("/api/chat/messages", json={"text": "а" * 301}, headers=alice).status_code == 422
+
+    # Ровно 300 символов — можно.
+    limit = client.post("/api/chat/messages", json={"text": "x" * 300}, headers=alice)
+    assert limit.status_code == 200, limit.text
+
+    # Лишние пустые строки и пробелы по краям убираются, переносы сохраняются.
+    first = client.post("/api/chat/messages", json={"text": "  Привет,\n\n\n\nчат!  "}, headers=alice)
+    assert first.status_code == 200, first.text
+    message = first.json()["message"]
+    assert message["text"] == "Привет,\n\nчат!"
+    assert message["is_me"] is True
+    assert message["created_at"]
+    assert message["author"] == {
+        "name": "Алиса",
+        "username": "alice_chat",
+        "photo_url": None,
+        "is_admin": False,
+    }
+
+    second = client.post("/api/chat/messages", json={"text": "Ответ"}, headers=bob)
+    assert second.status_code == 200, second.text
+
+    listing = client.get("/api/chat/messages", headers=bob).json()
+    assert [item["text"] for item in listing["messages"]] == [
+        "x" * 300,
+        "Привет,\n\nчат!",
+        "Ответ",
+    ]
+    assert [item["is_me"] for item in listing["messages"]] == [False, False, True]
+    assert listing["messages"][1]["author"]["username"] == "alice_chat"
+    assert listing["messages"][2]["author"]["name"] == "Боб"
+
+    # Дозагрузка только сообщений после after_id.
+    after = client.get(f"/api/chat/messages?after_id={message['id']}", headers=alice).json()
+    assert [item["text"] for item in after["messages"]] == ["Ответ"]
+    assert after["messages"][0]["is_me"] is False
+
+    # Ограничение limit работает (последние N сообщений в хронологическом порядке).
+    limited = client.get("/api/chat/messages?limit=1", headers=alice).json()
+    assert [item["text"] for item in limited["messages"]] == ["Ответ"]
+    assert limited["has_more"] is True
+
+    # Более ранние сообщения для кнопки «Показать ранее» (before_id).
+    older = client.get(
+        f"/api/chat/messages?before_id={message['id']}&limit=1", headers=alice
+    ).json()
+    assert [item["text"] for item in older["messages"]] == ["x" * 300]
+    assert older["has_more"] is False
+    # Если более ранних сообщений больше, чем лимит, has_more честно сообщает об этом.
+    earlier = client.get(
+        f"/api/chat/messages?before_id={second.json()['message']['id']}&limit=1", headers=alice
+    ).json()
+    assert [item["text"] for item in earlier["messages"]] == ["Привет,\n\nчат!"]
+    assert earlier["has_more"] is True
+    assert client.get("/api/chat/messages?before_id=0", headers=alice).status_code == 422
+
+
+def test_chat_rate_limit_and_admin_delete(client: TestClient) -> None:
+    _, user = make_guest(client, "Спамер", "spammer")
+    sent_ids: list[int] = []
+    for index in range(5):
+        response = client.post(
+            "/api/chat/messages", json={"text": f"сообщение {index}"}, headers=user
+        )
+        assert response.status_code == 200, response.text
+        sent_ids.append(response.json()["message"]["id"])
+
+    blocked = client.post("/api/chat/messages", json={"text": "ещё одно"}, headers=user)
+    assert blocked.status_code == 429
+    assert blocked.json()["error"]["code"] == "chat_rate_limited"
+
+    _, other = make_guest(client, "Другой")
+    forbidden = client.delete(f"/api/chat/messages/{sent_ids[0]}", headers=other)
+    assert forbidden.status_code == 403
+
+    admin = make_admin(client)
+    deleted = client.delete(f"/api/chat/messages/{sent_ids[0]}", headers=admin)
+    assert deleted.status_code == 200 and deleted.json() == {"ok": True}
+    assert client.delete("/api/chat/messages/999999", headers=admin).status_code == 404
+
+    listing = client.get("/api/chat/messages", headers=other).json()
+    remaining_ids = [item["id"] for item in listing["messages"]]
+    assert sent_ids[0] not in remaining_ids
+    assert all(item in remaining_ids for item in sent_ids[1:])
+
+    admin_listing = client.get("/api/chat/messages", headers=admin).json()
+    assert admin_listing["is_admin"] is True
+    # После удаления прошло меньше 10 секунд — новые сообщения всё ещё ограничены.
+    assert client.post("/api/chat/messages", json={"text": "снова"}, headers=user).status_code == 429
+    # Другой пользователь может писать (лимит у каждого свой).
+    assert client.post("/api/chat/messages", json={"text": "норм"}, headers=other).status_code == 200
+
+
+def _gift(
+    *,
+    sender_id: int = 777001,
+    text: str | None = None,
+    send_date: int | None = None,
+    star_count: int = 100,
+    gift_id: str = "bear-1",
+    gift_type: str = "regular",
+    **extra,
+) -> dict:
+    item = {
+        "type": gift_type,
+        "gift": {
+            "id": gift_id,
+            "star_count": star_count,
+            "sticker": {"emoji": "🧸", "file_unique_id": f"uniq-{gift_id}"},
+        },
+        "sender_user": {"id": sender_id, "is_bot": False, "first_name": "Гифтер"},
+        "send_date": int(time.time()) if send_date is None else send_date,
+        "text": text or "",
+    }
+    item.update(extra)
+    return item
+
+
+def _telegram_login(client: TestClient, user_id: int, name: str = "Гифтер", username: str | None = None) -> dict:
+    user: dict = {"id": user_id, "first_name": name}
+    if username:
+        user["username"] = username
+    login = client.post("/api/auth/telegram", json={"init_data": build_init_data(user)})
+    assert login.status_code == 200, login.text
+    return {"Authorization": "Bearer " + login.json()["token"]}
+
+
+def test_gift_payment_code_and_credit_once(client: TestClient, app) -> None:
+    import re
+
+    telegram: FakeTelegram = app.state.telegram
+    assert client.get("/api/wallet/gifts").status_code == 401
+    assert client.post("/api/wallet/gifts/intent").status_code == 401
+
+    # Гостю без Telegram оплата подарками недоступна.
+    _, guest = make_guest(client, "Гость")
+    state = client.get("/api/wallet/gifts", headers=guest).json()
+    assert state["enabled"] is True and state["linked"] is False
+    assert state["active_code"] is None
+    no_tg = client.post("/api/wallet/gifts/intent", headers=guest)
+    assert no_tg.status_code == 400 and no_tg.json()["error"]["code"] == "telegram_required"
+    assert client.post("/api/wallet/gifts/check", headers=guest).json()["error"]["code"] == "telegram_required"
+
+    headers = _telegram_login(client, 777001, "Гифтер", "gifter777")
+    state = client.get("/api/wallet/gifts", headers=headers).json()
+    assert state["enabled"] is True and state["linked"] is True
+    assert state["target"] == "8207440476"
+    assert state["stars_per_usdt"] == 100.0
+    assert state["fee_percent"] == 1.0
+    assert state["active_code"] is None and state["recent_credits"] == []
+
+    # Без кода проверка не проходит.
+    missing = client.post("/api/wallet/gifts/check", headers=headers)
+    assert missing.status_code == 400 and missing.json()["error"]["code"] == "gift_code_missing"
+
+    intent = client.post("/api/wallet/gifts/intent", headers=headers)
+    assert intent.status_code == 200, intent.text
+    data = intent.json()
+    assert data["created"] is True
+    code = data["active_code"]["code"]
+    assert re.fullmatch(r"\d{8}", code)
+    assert data["active_code"]["status"] == "active"
+    assert data["active_code"]["expires_at"]
+    # Повторный запрос возвращает тот же активный код.
+    again = client.post("/api/wallet/gifts/intent", headers=headers).json()
+    assert again["created"] is False and again["active_code"]["code"] == code
+
+    created_at = data["active_code"]["created_at"]
+    from datetime import datetime as _dt
+
+    issued_ts = int(_dt.fromisoformat(created_at.replace("Z", "+00:00")).timestamp())
+
+    # Подарка ещё нет.
+    not_found = client.post("/api/wallet/gifts/check", headers=headers)
+    assert not_found.status_code == 404 and not_found.json()["error"]["code"] == "gift_not_found"
+    assert telegram.gift_calls[-1] == ("user", 8207440476, "")
+
+    gifts = telegram.user_gifts.setdefault(8207440476, [])
+    # Неподходящие подарки: чужой отправитель, без кода, старый, возвращённый, не regular,
+    # а также подарок без стоимости.
+    gifts.extend(
+        [
+            _gift(sender_id=999, text=f"код {code}", send_date=issued_ts + 1),
+            _gift(sender_id=777001, text="без кода", send_date=issued_ts + 1),
+            _gift(sender_id=777001, text=f"код {code}", send_date=issued_ts - 600, gift_id="old"),
+            _gift(sender_id=777001, text=f"код {code}", send_date=issued_ts + 1, was_refunded=True, gift_id="refund"),
+            _gift(sender_id=777001, text=f"код {code}", send_date=issued_ts + 1, gift_type="unique", gift_id="uniq"),
+            _gift(sender_id=777001, text=f"код {code}", send_date=issued_ts + 1, star_count=0, gift_id="free"),
+        ]
+    )
+    still_none = client.post("/api/wallet/gifts/check", headers=headers)
+    assert still_none.status_code == 404 and still_none.json()["error"]["code"] == "gift_not_found"
+    assert client.get("/api/me", headers=headers).json()["balance"] == "0.00"
+
+    # Ошибка Telegram Bot API превращается в понятный 502, баланс не меняется.
+    telegram.gift_fail = True
+    failed = client.post("/api/wallet/gifts/check", headers=headers)
+    telegram.gift_fail = False
+    assert failed.status_code == 502 and failed.json()["error"]["code"] == "gift_check_failed"
+    assert client.get("/api/me", headers=headers).json()["balance"] == "0.00"
+
+    # Настоящий подарок: 100 ⭐ → 1.00 USDT минус комиссия 1% = 0.99 USDT на баланс.
+    gifts.append(
+        _gift(
+            sender_id=777001,
+            text=f"Спасибо! Код: {code}",
+            send_date=issued_ts + 2,
+            star_count=100,
+            gift_id="bear-1",
+        )
+    )
+    credited = client.post("/api/wallet/gifts/check", headers=headers)
+    assert credited.status_code == 200, credited.text
+    payload = credited.json()
+    assert payload["credited"] is True
+    assert payload["stars"] == 100
+    assert payload["gross"] == "1.00" and payload["fee"] == "0.01" and payload["amount"] == "0.99"
+    assert payload["balance"] == "0.99"
+    assert payload["active_code"]["code"] == code
+    assert len(payload["credits"]) == 1
+    credit = payload["credits"][0]
+    assert credit["gift_id"] == "bear-1" and credit["emoji"] == "🧸" and credit["stars"] == 100
+    assert credit["credit"] == "0.99"
+    assert len(payload["recent_credits"]) == 1
+
+    me = client.get("/api/me", headers=headers).json()
+    assert me["balance"] == "0.99"
+    assert me["transactions"][0]["kind"] == "gift_deposit"
+    assert me["transactions"][0]["amount"] == "0.99"
+    assert "100" in me["transactions"][0]["title"]
+
+    # Повторная проверка не зачисляет тот же подарок второй раз.
+    duplicate = client.post("/api/wallet/gifts/check", headers=headers)
+    assert duplicate.status_code == 409
+    assert duplicate.json()["error"]["code"] == "gift_already_credited"
+    assert client.get("/api/me", headers=headers).json()["balance"] == "0.99"
+
+    # Второй подарок с тем же кодом (50 ⭐ → 0.50 − 0.01 = 0.49) зачисляется отдельно.
+    gifts.append(
+        _gift(
+            sender_id=777001,
+            text=f"Ещё подарок {code}",
+            send_date=issued_ts + 3,
+            star_count=50,
+            gift_id="bear-2",
+        )
+    )
+    second = client.post("/api/wallet/gifts/check", headers=headers)
+    assert second.status_code == 200, second.text
+    assert second.json()["amount"] == "0.49" and second.json()["gross"] == "0.50"
+    assert second.json()["fee"] == "0.01"
+    assert second.json()["balance"] == "1.48"
+    assert len(second.json()["credits"]) == 1
+    assert second.json()["credits"][0]["gift_id"] == "bear-2"
+
+    me = client.get("/api/me", headers=headers).json()
+    assert me["balance"] == "1.48"
+    kinds = [item["kind"] for item in me["transactions"]]
+    assert kinds.count("gift_deposit") == 2
+    assert "case_open" not in kinds
+
+    # Ещё раз — снова отказ, лишних начислений нет.
+    third = client.post("/api/wallet/gifts/check", headers=headers)
+    assert third.status_code == 409 and third.json()["error"]["code"] == "gift_already_credited"
+    assert client.get("/api/me", headers=headers).json()["balance"] == "1.48"
+
+
+def test_gift_payments_disabled_without_bot(tmp_path) -> None:
+    settings = Settings(
+        database_url=f"sqlite:///{(tmp_path / 'disabled.db').as_posix()}",
+        crypto_pay_token="test-token",
+        crypto_pay_api_url="https://example.invalid/api",
+        bot_token="",
+    )
+    application = create_app(settings)
+    application.state.crypto = FakeCryptoPay()
+    application.state.telegram = FakeTelegram()
+    with TestClient(application) as test_client:
+        # Без BOT_TOKEN вход через Telegram выключен, поэтому проверяем на гостевой сессии:
+        # оплата подарками всё равно должна быть явно выключена на сервере.
+        _, headers = make_guest(test_client, "Без бота")
+        state = test_client.get("/api/wallet/gifts", headers=headers).json()
+        assert state["enabled"] is False
+        intent = test_client.post("/api/wallet/gifts/intent", headers=headers)
+        assert intent.status_code == 503
+        assert intent.json()["error"]["code"] == "gift_payments_disabled"
+        check = test_client.post("/api/wallet/gifts/check", headers=headers)
+        assert check.status_code == 503
+        assert check.json()["error"]["code"] == "gift_payments_disabled"
+
+
+def test_gift_chat_target_uses_chat_gifts(tmp_path) -> None:
+    settings = Settings(
+        database_url=f"sqlite:///{(tmp_path / 'chat.db').as_posix()}",
+        crypto_pay_token="test-token",
+        crypto_pay_api_url="https://example.invalid/api",
+        bot_token=BOT_TOKEN,
+        gift_target="@arena_gifts",
+        gift_target_username="arena_gifts",
+    )
+    application = create_app(settings)
+    fake = FakeTelegram()
+    application.state.crypto = FakeCryptoPay()
+    application.state.telegram = fake
+    with TestClient(application) as test_client:
+        headers = _telegram_login(test_client, 777003, "В чат")
+        state = test_client.get("/api/wallet/gifts", headers=headers).json()
+        assert state["target"] == "@arena_gifts"
+        assert state["target_username"] == "arena_gifts"
+        code = test_client.post("/api/wallet/gifts/intent", headers=headers).json()["active_code"]["code"]
+        fake.chat_gifts["@arena_gifts"] = [
+            _gift(
+                sender_id=777003,
+                text=f"подарок {code}",
+                send_date=int(time.time()) + 1,
+                star_count=50,
+                gift_id="bear-chat",
+            )
+        ]
+        credited = test_client.post("/api/wallet/gifts/check", headers=headers)
+        assert credited.status_code == 200, credited.text
+        assert credited.json()["amount"] == "0.49"
+        assert credited.json()["balance"] == "0.49"
+        assert fake.gift_calls == [("chat", "@arena_gifts", "")]
+        assert fake.user_gifts == {}

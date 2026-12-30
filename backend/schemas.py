@@ -42,3 +42,11 @@ class AdminCreditRequest(BaseModel):
 
 class DepositRequest(BaseModel):
     amount: Decimal
+
+
+class CaseOpenRequest(BaseModel):
+    request_id: UUID
+
+
+class ChatMessageRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
