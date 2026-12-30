@@ -9,12 +9,66 @@ from typing import Any
 class CryptoPayError(Exception):
     """Ошибка обращения к Crypto Pay API."""
 
-    def __init__(self, message: str, *, code: str = "", ambiguous: bool = False):
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "",
+        ambiguous: bool = False,
+        http_status: int = 0,
+    ):
         super().__init__(message)
         self.code = code
         # ambiguous=True — запрос мог дойти до Crypto Pay (таймаут, обрыв, 5xx),
         # поэтому повторять списание/создание чека вслепую нельзя.
         self.ambiguous = ambiguous
+        self.http_status = http_status
+
+
+# HTTP-статусы и коды ошибок, при которых метод API выключен или запрещён
+# для приложения целиком: пробовать другой вариант чека бессмысленно.
+FORBIDDEN_CODES = {
+    "FORBIDDEN",
+    "METHOD_DISABLED",
+    "APP_FROZEN",
+    "TRANSFERS_DISABLED",
+    "CHECKS_DISABLED",
+    "UNAUTHORIZED",
+}
+
+
+def _error_from_payload(payload: object) -> tuple[str, str]:
+    """Возвращает (человекочитаемая деталь, код) из тела ошибки Crypto Pay."""
+    if not isinstance(payload, dict):
+        return "", ""
+    raw = payload.get("error")
+    if not raw and isinstance(payload.get("description"), str):
+        # Иногда ошибка лежит на верхнем уровне (например, у Cloudflare/шлюза).
+        return str(payload["description"]), ""
+    if isinstance(raw, dict):
+        name = str(raw.get("name") or "").strip()
+        description = str(raw.get("description") or raw.get("message") or "").strip()
+        code = name or str(raw.get("code") or "").strip()
+        if name and description and description != name:
+            return f"{name}: {description}", code
+        return description or name, code
+    if isinstance(raw, str):
+        return raw.strip(), raw.strip()
+    return "", ""
+
+
+def _detail_from_body(raw: bytes) -> tuple[str, str]:
+    text = (raw or b"").decode("utf-8", "replace").strip()
+    if not text:
+        return "", ""
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        # HTML-страницы Cloudflare и прочий мусор в сообщение не тащим.
+        if text.startswith("<"):
+            return "", ""
+        return text[:160], ""
+    return _error_from_payload(parsed)
 
 
 # Cloudflare перед pay.crypt.bot отклоняет стандартный User-Agent Python-urllib
@@ -60,9 +114,20 @@ class CryptoPayClient:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 body = response.read().decode("utf-8")
         except urllib.error.HTTPError as exc:
+            raw = b""
+            try:
+                raw = exc.read()
+            except Exception:  # noqa: BLE001
+                pass
+            detail, code = _detail_from_body(raw)
+            message = f"Crypto Pay вернул HTTP {exc.code}"
+            if detail:
+                message = f"{message}: {detail}"
             raise CryptoPayError(
-                f"Crypto Pay вернул HTTP {exc.code}",
+                message,
+                code=code,
                 ambiguous=exc.code >= 500 or exc.code == 429,
+                http_status=int(exc.code or 0),
             ) from exc
         except Exception as exc:  # noqa: BLE001
             raise CryptoPayError("Не удалось связаться с Crypto Pay", ambiguous=True) from exc
@@ -73,11 +138,7 @@ class CryptoPayClient:
             raise CryptoPayError("Crypto Pay вернул некорректный ответ", ambiguous=True) from exc
 
         if not isinstance(parsed, dict) or not parsed.get("ok"):
-            description = ""
-            code = ""
-            if isinstance(parsed, dict):
-                description = str(parsed.get("error", "") or "")
-                code = str(parsed.get("error", "") or "")
+            description, code = _error_from_payload(parsed)
             # Явный отказ API (ok=false): операция точно не выполнена.
             raise CryptoPayError(description or "Crypto Pay отклонил запрос", code=code)
 

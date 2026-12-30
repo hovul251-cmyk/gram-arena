@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .config import Settings
-from .crypto_pay import CryptoPayClient, CryptoPayError
+from .crypto_pay import FORBIDDEN_CODES, CryptoPayClient, CryptoPayError
 from .db import utcnow
 from .errors import AppError
 from .locks import WRITE_LOCK
@@ -65,6 +65,26 @@ def _notify_recipient(
         return False
 
 
+def _is_method_forbidden(exc: CryptoPayError) -> bool:
+    """Метод создания чеков выключен/запрещён для приложения целиком (обычно HTTP 403)."""
+    code = (getattr(exc, "code", "") or "").upper()
+    return getattr(exc, "http_status", 0) in (401, 403) or code in FORBIDDEN_CODES
+
+
+# Подсказка администратору, если Crypto Pay запретил создание чеков (HTTP 403):
+# обычно это выключенный раздел Checks в настройках безопасности приложения.
+CHECKS_FORBIDDEN_HINT = (
+    "Crypto Pay запретил создание чеков. Включите Checks в @CryptoBot → "
+    "Crypto Pay → My Apps → ваше приложение → Security (и проверьте IP-ограничения)."
+)
+
+
+def _payout_error_details(exc: CryptoPayError) -> str:
+    if _is_method_forbidden(exc):
+        return f"{CHECKS_FORBIDDEN_HINT} ({exc})"
+    return str(exc)
+
+
 def _payout_with_check_locked(
     db: Session,
     settings: Settings,
@@ -102,12 +122,16 @@ def _payout_with_check_locked(
     except CryptoPayError as exc:
         if getattr(exc, "ambiguous", True):
             error_text = f"{exc}. Проверьте Crypto Pay перед повтором."
+        elif _is_method_forbidden(exc):
+            # Метод Checks выключен/запрещён: чек без привязки тоже не создастся.
+            error_text = _payout_error_details(exc)
         else:
-            # Явный отказ API: чек точно не создан, можно безопасно попробовать без привязки.
+            # Явный отказ API (например, username не найден): чек точно не создан,
+            # можно безопасно попробовать без привязки.
             try:
                 result = crypto.create_check(asset=settings.crypto_asset, amount=amount)
             except CryptoPayError as exc2:
-                error_text = str(exc2)
+                error_text = _payout_error_details(exc2)
 
     if result is None:
         message = error_text or "неизвестная ошибка"

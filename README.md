@@ -149,7 +149,7 @@ Backend подключается через `psycopg` и работает как
 
 1. Создайте сервис из репозитория `hovul251-cmyk/gram-arena`: New → Blueprint, Render сам прочитает `render.yaml`.
 2. Укажите секреты: `CRYPTOBOT_TOKEN` (обязательно для пополнений и автовывода), `DATABASE_URL` (строка подключения Supabase из шага 1) и `BOT_TOKEN` (вход через Telegram, отправка чеков вывода в чат и установка аватарки).
-3. Для автовывода чеков в @CryptoBot включите Checks/Transfers: Crypto Pay → My Apps → ваше приложение → Security → Transfers → Enable. Без этого `createCheck` будет отклоняться, заявки останутся `pending` с ошибкой — их можно повторить из админ-панели после включения.
+3. Для автовывода чеков в @CryptoBot включите Checks: Crypto Pay → My Apps → ваше приложение → Security → Checks → Enable (и не ограничивайте IP, если у сервера Render динамический адрес). Без этого `createCheck` отвечает HTTP 403, заявка остаётся `pending` с подсказкой в ошибке — после включения нажмите «Повторить автовыплату» в админ-панели.
 4. Без `DATABASE_URL` Render использует эфемерный SQLite: после перезапуска или обновления сервиса данные пропадут. Для реальных балансов обязательно подключите Supabase. Бесплатный web-сервис Render засыпает после ~15 минут простоя и просыпается при первом запросе (30–60 секунд).
 5. После деплоя проверьте `https://<ваш-сервис>.onrender.com/api/health` — должно вернуться `{"ok": true, "payments_enabled": true, ...}`, а `/api/config` — поля `auto_withdrawals_enabled`, `deposit_fee_percent`, `min_withdrawal`.
 

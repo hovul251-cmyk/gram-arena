@@ -30,6 +30,7 @@ class FakeCryptoPay:
         self.check_calls: list[dict] = []
         # Явный отказ API (ok=false): чек точно не создан, можно пробовать без привязки.
         self.fail_check_code: str | None = None
+        self.fail_check_http = 0
         # Неоднозначная ошибка (таймаут): чек мог создаться, повторять нельзя.
         self.fail_check_ambiguous = False
         # Отклонять только чеки с привязкой к username (например, username не найден).
@@ -54,7 +55,14 @@ class FakeCryptoPay:
         if self.fail_check_ambiguous:
             raise CryptoPayError("timeout", ambiguous=True)
         if self.fail_check_code:
-            raise CryptoPayError(self.fail_check_code, code=self.fail_check_code)
+            message = self.fail_check_code
+            if self.fail_check_http:
+                message = f"Crypto Pay вернул HTTP {self.fail_check_http}: {self.fail_check_code}"
+            raise CryptoPayError(
+                message,
+                code=self.fail_check_code,
+                http_status=self.fail_check_http,
+            )
         if self.fail_pinned and pin_to_username:
             raise CryptoPayError("USER_NOT_FOUND", code="USER_NOT_FOUND")
         self.next_id += 1
@@ -1366,3 +1374,129 @@ def test_telegram_set_profile_photo_multipart(monkeypatch) -> None:
     # Без файла или токена аватарка не ставится (и не падает).
     assert tb.apply_bot_avatar(client_bot, str(avatar) + ".missing") is False
     assert tb.apply_bot_avatar(tb.TelegramBotClient(""), str(avatar)) is False
+
+
+def test_crypto_pay_http_error_body_is_parsed(monkeypatch) -> None:
+    import io
+    import urllib.error
+
+    import backend.crypto_pay as cp
+
+    def raise_http(status: int, body: bytes):
+        def fake_urlopen(request, timeout=0):
+            raise urllib.error.HTTPError(
+                request.full_url, status, "error", {"Content-Type": "application/json"}, io.BytesIO(body)
+            )
+
+        return fake_urlopen
+
+    client = CryptoPayClient("token", api_url="https://pay.crypt.bot/api")
+
+    # 403 с JSON-описанием: детали и код попадают в сообщение, ошибка явная (не ambiguous).
+    monkeypatch.setattr(
+        cp.urllib.request,
+        "urlopen",
+        raise_http(
+            403,
+            b'{"ok": false, "error": {"code": 403, "name": "FORBIDDEN", "description": "Checks are disabled"}}',
+        ),
+    )
+    with pytest.raises(CryptoPayError) as info:
+        client.create_check(asset="USDT", amount="5.00", pin_to_username="user")
+    assert "HTTP 403" in str(info.value) and "FORBIDDEN" in str(info.value)
+    assert "Checks are disabled" in str(info.value)
+    assert info.value.code == "FORBIDDEN" and info.value.http_status == 403
+    assert info.value.ambiguous is False
+
+    # Строковая ошибка в error.
+    monkeypatch.setattr(cp.urllib.request, "urlopen", raise_http(403, b'{"ok": false, "error": "METHOD_DISABLED"}'))
+    with pytest.raises(CryptoPayError) as info:
+        client.create_check(asset="USDT", amount="5.00")
+    assert "METHOD_DISABLED" in str(info.value) and info.value.code == "METHOD_DISABLED"
+
+    # HTML от Cloudflare не тащим в сообщение.
+    monkeypatch.setattr(cp.urllib.request, "urlopen", raise_http(403, b"<html><body>Attention Required!</body></html>"))
+    with pytest.raises(CryptoPayError) as info:
+        client.create_check(asset="USDT", amount="5.00")
+    assert str(info.value) == "Crypto Pay вернул HTTP 403"
+    assert info.value.ambiguous is False
+
+    # 5xx — неоднозначная ошибка (чек мог создаться).
+    monkeypatch.setattr(cp.urllib.request, "urlopen", raise_http(502, b"<html>Bad gateway</html>"))
+    with pytest.raises(CryptoPayError) as info:
+        client.create_check(asset="USDT", amount="5.00")
+    assert info.value.ambiguous is True
+
+    # ok=false в теле 200: словарь ошибки читается так же.
+    class FakeResponse:
+        def __init__(self, body: bytes):
+            self._body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self) -> bytes:
+            return self._body
+
+    monkeypatch.setattr(
+        cp.urllib.request,
+        "urlopen",
+        lambda request, timeout=0: FakeResponse(
+            b'{"ok": false, "error": {"code": 400, "name": "PARAM_AMOUNT", "description": "Amount is too small"}}'
+        ),
+    )
+    with pytest.raises(CryptoPayError) as info:
+        client.create_check(asset="USDT", amount="0.01")
+    assert "PARAM_AMOUNT" in str(info.value) and "Amount is too small" in str(info.value)
+    assert info.value.code == "PARAM_AMOUNT" and info.value.ambiguous is False
+
+
+def test_withdrawal_checks_forbidden_stays_pending_with_hint(client: TestClient, app) -> None:
+    from uuid import uuid4
+
+    fake: FakeCryptoPay = app.state.crypto
+    telegram = app.state.telegram
+    admin = make_admin(client)
+    login = client.post(
+        "/api/auth/telegram",
+        json={"init_data": build_init_data({"id": 555004, "first_name": "Третий", "username": "third_user"})},
+    )
+    headers = {"Authorization": "Bearer " + login.json()["token"]}
+    client.post(
+        "/api/admin/credit",
+        json={"telegram_id": 555004, "amount": "10", "request_id": str(uuid4())},
+        headers=admin,
+    )
+
+    # Checks выключены в приложении Crypto Pay → HTTP 403 FORBIDDEN.
+    fake.fail_check_code = "FORBIDDEN"
+    fake.fail_check_http = 403
+    calls_before = len(fake.check_calls)
+    messages_before = len(telegram.messages)
+    response = client.post(
+        "/api/withdrawals",
+        json={"amount": "5", "contact": "@third_user", "request_id": str(uuid4())},
+        headers=headers,
+    )
+    fake.fail_check_code = None
+    fake.fail_check_http = 0
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["status"] == "pending" and data["check_url"] is None
+    # Чек без привязки вслепую не запрашиваем: метод запрещён для всего приложения.
+    assert len(fake.check_calls) == calls_before + 1
+    assert len(telegram.messages) == messages_before
+    err = data["payout_error"]
+    assert err.startswith("Не удалось создать чек: Crypto Pay запретил создание чеков")
+    assert "Checks" in err and "Security" in err and "HTTP 403" in err and "FORBIDDEN" in err, err
+    assert len(err) <= 250
+    assert data["balance"] == "5.00"
+
+    # После включения Checks админ повторяет автовыплату — чек создаётся, уведомление уходит.
+    retry = client.post(f"/api/admin/withdrawals/{data['id']}/retry", headers=admin)
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["status"] == "paid" and retry.json()["method"] == "check"
+    assert len(telegram.messages) == messages_before + 1
