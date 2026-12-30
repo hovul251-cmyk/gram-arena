@@ -102,7 +102,8 @@ class Settings:
     # отрицательный ID чата, куда пользователи отправляют подарки с кодом в комментарии.
     # По умолчанию — аккаунт администратора; пустое значение отключает оплату подарками.
     gift_target: str = str(ADMIN_TELEGRAM_ID)
-    gift_target_username: str = ""
+    # @username получателя подарков (для ссылки t.me и подсказки в кошельке).
+    gift_target_username: str = "walmorov"
     # Сколько Stars соответствует 1 USDT при зачислении подарка на баланс.
     gift_stars_per_usdt: Decimal = Decimal("100")
     # Срок действия кода в комментарии к подарку (секунды).
@@ -173,7 +174,10 @@ class Settings:
             display_stars_rate=display_stars_rate,
             max_active_invoices=_env_int("MAX_ACTIVE_INVOICES", 20),
             gift_target=os.getenv("GIFT_TARGET", str(ADMIN_TELEGRAM_ID)).strip(),
-            gift_target_username=os.getenv("GIFT_TARGET_USERNAME", "").strip().lstrip("@"),
+            gift_target_username=(
+                os.getenv("GIFT_TARGET_USERNAME", "walmorov").strip().lstrip("@")
+                or "walmorov"
+            ),
             gift_stars_per_usdt=max(
                 Decimal("1"),
                 _env_decimal("GIFT_STARS_PER_USDT", str(display_stars_rate)),

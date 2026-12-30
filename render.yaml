@@ -62,7 +62,7 @@ services:
       - key: GIFT_TARGET
         value: "8207440476"
       - key: GIFT_TARGET_USERNAME
-        sync: false
+        value: walmorov
       - key: GIFT_STARS_PER_USDT
         value: "100"
       - key: GIFT_CODE_TTL_SECONDS
